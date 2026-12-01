@@ -1,0 +1,74 @@
+@* Accessible modal. role="dialog", aria-modal, Escape + backdrop close, focus trap + restore. Keeps z-scale. *@
+@inject IJSRuntime JS
+@implements IAsyncDisposable
+
+@if (IsOpen)
+{
+    <div class="modal-overlay" @onclick="OnBackdrop">
+        <div @ref="_panel"
+             class="modal-panel card @PanelClass"
+             role="dialog"
+             aria-modal="true"
+             aria-labelledby="@AriaLabelledBy"
+             aria-label="@AriaLabel"
+             tabindex="-1"
+             @onclick:stopPropagation
+             @onkeydown="OnKeyDown">
+            @ChildContent
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public bool IsOpen { get; set; }
+    [Parameter] public EventCallback<bool> IsOpenChanged { get; set; }
+    [Parameter] public string? AriaLabelledBy { get; set; }
+    [Parameter] public string? AriaLabel { get; set; }
+    [Parameter] public string? PanelClass { get; set; }
+    [Parameter] public bool CloseOnBackdrop { get; set; } = true;
+    [Parameter] public bool CloseOnEscape { get; set; } = true;
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    private ElementReference _panel;
+    private bool _wasOpen;
+    private bool _jsOpen;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (IsOpen && !_wasOpen)
+        {
+            _wasOpen = true;
+            try { await JS.InvokeVoidAsync("levelUpModal.open", _panel); _jsOpen = true; } catch { }
+        }
+        else if (!IsOpen && _wasOpen)
+        {
+            _wasOpen = false;
+            await CloseJsAsync();
+        }
+    }
+
+    private async Task OnBackdrop()
+    {
+        if (CloseOnBackdrop) await CloseAsync();
+    }
+
+    private async Task OnKeyDown(KeyboardEventArgs e)
+    {
+        if (CloseOnEscape && e.Key == "Escape") await CloseAsync();
+    }
+
+    public async Task CloseAsync() => await IsOpenChanged.InvokeAsync(false);
+
+    private async Task CloseJsAsync()
+    {
+        if (!_jsOpen) return;
+        _jsOpen = false;
+        try { await JS.InvokeVoidAsync("levelUpModal.close"); } catch { }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _wasOpen = false;
+        await CloseJsAsync();
+    }
+}

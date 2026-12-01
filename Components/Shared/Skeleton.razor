@@ -1,0 +1,8 @@
+@* Shimmer placeholder. aria-hidden; respects prefers-reduced-motion via CSS. *@
+<div class="@(Width ?? "w-full") @Height @Class skeleton" aria-hidden="true" role="presentation"></div>
+
+@code {
+    [Parameter] public string? Width { get; set; }
+    [Parameter] public string Height { get; set; } = "h-4";
+    [Parameter] public string? Class { get; set; }
+}

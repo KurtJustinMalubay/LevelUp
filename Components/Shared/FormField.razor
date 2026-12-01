@@ -1,0 +1,22 @@
+@* Label + control + hint/error wiring. Keeps `.label .field .hint`. *@
+<div class="@Class">
+    <label class="label" for="@For">@Label</label>
+    @ChildContent
+    @if (!string.IsNullOrEmpty(Hint))
+    {
+        <p class="hint">@Hint</p>
+    }
+    @if (!string.IsNullOrEmpty(Error))
+    {
+        <p class="form-error" role="alert" id="@(For is null ? null : For + "-error")">@Error</p>
+    }
+</div>
+
+@code {
+    [Parameter] public string Label { get; set; } = "";
+    [Parameter] public string? For { get; set; }
+    [Parameter] public string? Hint { get; set; }
+    [Parameter] public string? Error { get; set; }
+    [Parameter] public string? Class { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

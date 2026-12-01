@@ -1,0 +1,11 @@
+@* Simple segmented control. AriaPressed toggles. Keep labelled. *@
+<div class="segmented @Class" role="@Role" aria-label="@AriaLabel">
+    @ChildContent
+</div>
+
+@code {
+    [Parameter] public string? AriaLabel { get; set; }
+    [Parameter] public string Role { get; set; } = "group";
+    [Parameter] public string? Class { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#c2410c" />
+    <base href="/" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800&family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="css/app.css" />
+    <title>Level Up</title>
+    <script>
+        (function () {
+            var saved = null;
+            try { saved = localStorage.getItem('levelup-theme'); } catch (e) { }
+            var dark = saved ? saved === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
+            if (dark) document.documentElement.classList.add('dark');
+            window.levelUpTheme = {
+                isDark: function () { return document.documentElement.classList.contains('dark'); },
+                toggle: function () {
+                    var d = document.documentElement.classList.toggle('dark');
+                    try { localStorage.setItem('levelup-theme', d ? 'dark' : 'light'); } catch (e) { }
+                    return d;
+                }
+            };
+        })();
+    </script>
+    <HeadOutlet @rendermode="InteractiveRender" />
+</head>
+<body>
+    <Routes @rendermode="InteractiveRender" />
+    <div id="blazor-error-ui" class="fixed inset-x-0 bottom-0 z-50 bg-bad p-3 text-center text-sm text-white">
+        Something went wrong. <a href="" class="underline">Reload</a>
+    </div>
+    <script src="js/levelup.js"></script>
+    <script src="_framework/blazor.web.js"></script>
+</body>
+</html>
+
+@code {
+    // Prerendering is off so data is loaded once per circuit instead of twice.
+    private static readonly IComponentRenderMode InteractiveRender = new InteractiveServerRenderMode(prerender: false);
+}

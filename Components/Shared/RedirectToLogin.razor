@@ -1,0 +1,13 @@
+@inject NavigationManager Navigation
+
+<main class="grid min-h-screen place-items-center p-6">
+    <p class="text-sm text-muted">Taking you to sign in…</p>
+</main>
+
+@code {
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (firstRender)
+            Navigation.NavigateTo("/login", replace: true);
+    }
+}

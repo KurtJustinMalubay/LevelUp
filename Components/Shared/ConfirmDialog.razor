@@ -1,0 +1,61 @@
+@* Confirmation dialog for destructive/irreversible actions. Uses Modal. *@
+<Modal IsOpen="IsOpen" IsOpenChanged="OnModalChanged" AriaLabelledBy="@_titleId" PanelClass="max-w-md">
+    <div class="flex items-start gap-3">
+        @if (Danger)
+        {
+            <div class="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-bad/10 text-bad" aria-hidden="true">
+                <Icon Name="alert" Class="h-5 w-5" />
+            </div>
+        }
+        <div class="min-w-0">
+            <h2 id="@_titleId" class="text-xl">@Title</h2>
+            @if (!string.IsNullOrEmpty(Message))
+            {
+                <p class="mt-2 text-sm text-muted">@Message</p>
+            }
+            @if (ChildContent is not null)
+            {
+                <div class="mt-3 text-sm text-muted">@ChildContent</div>
+            }
+        </div>
+    </div>
+    <div class="mt-5 flex flex-wrap justify-end gap-2">
+        <button type="button" class="btn btn-ghost" @onclick="CancelAsync">@CancelLabel</button>
+        <button type="button" class="btn @(Danger ? "btn-danger" : "btn-primary")" disabled="@Busy" @onclick="ConfirmAsync">
+            @(Busy ? "Working…" : ConfirmLabel)
+        </button>
+    </div>
+</Modal>
+
+@code {
+    [Parameter] public bool IsOpen { get; set; }
+    [Parameter] public EventCallback<bool> IsOpenChanged { get; set; }
+    [Parameter] public string Title { get; set; } = "Are you sure?";
+    [Parameter] public string? Message { get; set; }
+    [Parameter] public string ConfirmLabel { get; set; } = "Confirm";
+    [Parameter] public string CancelLabel { get; set; } = "Cancel";
+    [Parameter] public bool Danger { get; set; }
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public EventCallback OnConfirm { get; set; }
+    [Parameter] public EventCallback OnCancel { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    private readonly string _titleId = $"confirm-{Guid.NewGuid():N}";
+
+    private async Task OnModalChanged(bool open)
+    {
+        if (!open) await CancelAsync();
+        else await IsOpenChanged.InvokeAsync(true);
+    }
+
+    private async Task ConfirmAsync()
+    {
+        if (OnConfirm.HasDelegate) await OnConfirm.InvokeAsync();
+    }
+
+    private async Task CancelAsync()
+    {
+        await IsOpenChanged.InvokeAsync(false);
+        if (OnCancel.HasDelegate) await OnCancel.InvokeAsync();
+    }
+}

@@ -1,0 +1,164 @@
+@inherits LayoutComponentBase
+@implements IDisposable
+@inject IJSRuntime JS
+@inject AppStateService State
+@inject AuthService Auth
+@inject NavigationManager Navigation
+@inject AiSettingsService AiConfig
+@inject AiModelDiscoveryService Discovery
+
+<a href="#main" class="skip-link">Skip to main content</a>
+
+<div class="min-h-dvh md:flex">
+    <NavMenu IsDark="_dark" OnToggleTheme="ToggleTheme" OnOpenAiEngine="OpenAiEngine"
+             AiStatus="@AiStatus" AiConnected="Discovery.IsConnected"
+             Goal="@State.Profile?.Goal" Streak="State.Streak"
+             AccountLabel="@Auth.AccountLabel" AccountActionError="@_accountActionError"
+             OnSignOut="SignOutAsync" OnSwitchAccount="SwitchAccountAsync" OnOpenMore="OpenMore"
+             Demo="State.Status == LoadStatus.Demo" />
+
+    <div class="flex min-w-0 flex-1 flex-col md:ml-64">
+        <header class="mobile-app-header sticky top-0 z-30 flex h-14 items-center justify-between gap-2 border-b border-line px-3 safe-top md:hidden">
+            <a href="" class="inline-flex items-center gap-2 font-display text-2xl font-bold leading-none" aria-label="Level Up home">
+                <span class="brand-mark h-8 w-8"><Icon Name="dumbbell" Class="h-4 w-4" /></span>
+                <span>Level Up</span>
+            </a>
+            <div class="flex items-center gap-2">
+                <button type="button" class="chip max-w-40 truncate" @onclick="OpenAiEngine" aria-label="Open AI engine status">
+                    <span class="mr-1 inline-block h-2 w-2 shrink-0 rounded-full @(Discovery.IsConnected ? "bg-good" : "bg-warn")" aria-hidden="true"></span>
+                    <span class="truncate">@AiMobileStatus</span>
+                </button>
+                <button type="button" class="btn btn-ghost !px-2.5" @onclick="OpenMore" aria-label="Open more options" aria-haspopup="dialog" aria-expanded="@(_showMore ? "true" : "false")">
+                    <Icon Name="more" />
+                </button>
+            </div>
+        </header>
+
+        <main id="main" class="mx-auto w-full max-w-6xl flex-1 px-4 py-6 pb-28 md:px-8 md:py-10 md:pb-10 safe-bottom safe-left safe-right">
+            @Body
+        </main>
+    </div>
+</div>
+
+@* Mobile "More" sheet: nothing is unreachable on small screens. *@
+<Sheet IsOpen="_showMore" IsOpenChanged="v => _showMore = v" AriaLabel="More options">
+    <nav aria-label="More" class="grid min-w-0 grid-cols-1 gap-1">
+        <a href="plan" class="nav-link" @onclick="CloseMore">
+            <Icon Name="plan" />
+            <span>Plan</span>
+        </a>
+        <a href="progress" class="nav-link" @onclick="CloseMore">
+            <Icon Name="trend" />
+            <span>Progress</span>
+        </a>
+        <button type="button" class="nav-link" @onclick="ToggleThemeAndCloseMore">
+            <Icon Name="@(_dark ? "sun" : "moon")" />
+            <span>@(_dark ? "Light mode" : "Dark mode")</span>
+        </button>
+        <button type="button" class="nav-link" @onclick="OpenAiEngineAndCloseMore">
+            <span class="h-2.5 w-2.5 shrink-0 rounded-full @(Discovery.IsConnected ? "bg-good" : "bg-warn")" aria-hidden="true"></span>
+            <span class="min-w-0 flex-1 truncate">@AiStatus</span>
+        </button>
+        <a href="settings" class="nav-link" @onclick="CloseMore">
+            <Icon Name="settings" />
+            <span>Settings</span>
+        </a>
+        @if (Auth.AccountLabel is not null)
+        {
+            <AccountSwitcher AccountLabel="@Auth.AccountLabel" Demo="@(State.Status == LoadStatus.Demo)"
+                             Error="@_accountActionError" OnSwitchAccount="SwitchAccountAndCloseMore"
+                             OnSignOut="SignOutAndCloseMore" />
+        }
+    </nav>
+</Sheet>
+
+<AiEngineModal @bind-IsOpen="_showAiEngine" />
+<ToastHost />
+
+@code {
+    private bool _dark;
+    private bool _showAiEngine;
+    private bool _showMore;
+    private string? _accountActionError;
+    private string AiStatus => Discovery.IsConnected ? "AI Ready" : "AI Not Ready";
+    private string AiMobileStatus => Discovery.IsConnected ? "AI Ready" : "AI Not Ready";
+
+    protected override Task OnInitializedAsync()
+    {
+        State.Changed += OnStateChanged;
+        AiConfig.Changed += OnAiChanged;
+        Discovery.Changed += OnAiChanged;
+        return Task.CompletedTask;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        _dark = await JS.InvokeAsync<bool>("levelUpTheme.isDark");
+        await AiConfig.LoadAsync();
+        StateHasChanged();
+        if (AiConfig.IsConfigured)
+        {
+            await Discovery.RefreshAsync();
+            await AiConfig.PersistAsync();
+        }
+    }
+
+    private async Task ToggleTheme() => _dark = await JS.InvokeAsync<bool>("levelUpTheme.toggle");
+    private void OpenAiEngine() => _showAiEngine = true;
+    private void OpenMore() => _showMore = true;
+    private void CloseMore() => _showMore = false;
+
+    private async Task ToggleThemeAndCloseMore()
+    {
+        await ToggleTheme();
+        _showMore = false;
+    }
+
+    private void OpenAiEngineAndCloseMore()
+    {
+        _showMore = false;
+        _showAiEngine = true;
+    }
+
+    private async Task SignOutAndCloseMore()
+    {
+        _showMore = false;
+        await SignOutAsync();
+    }
+
+    private async Task SwitchAccountAndCloseMore()
+    {
+        _showMore = false;
+        await SwitchAccountAsync();
+    }
+
+    private Task SignOutAsync() => LeaveAccountAsync("/login");
+
+    private Task SwitchAccountAsync() => LeaveAccountAsync("/login?switch=1");
+
+    private async Task LeaveAccountAsync(string destination)
+    {
+        _accountActionError = null;
+        try
+        {
+            await Auth.SignOutAsync();
+            AiConfig.ResetForAccountChange();
+            Navigation.NavigateTo(destination, replace: true);
+        }
+        catch (Exception ex)
+        {
+            _accountActionError = $"Could not sign out: {ex.Message}";
+        }
+    }
+
+    private void OnStateChanged() => _ = InvokeAsync(StateHasChanged);
+    private void OnAiChanged() => _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        State.Changed -= OnStateChanged;
+        AiConfig.Changed -= OnAiChanged;
+        Discovery.Changed -= OnAiChanged;
+    }
+}

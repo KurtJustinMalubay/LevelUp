@@ -1,0 +1,30 @@
+@* One consistent page header: optional eyebrow, h1, description, trailing actions. h1-first for FocusOnNavigate. *@
+<header class="page-header">
+    <div class="min-w-0">
+        @if (!string.IsNullOrEmpty(Eyebrow))
+        {
+            <p class="page-eyebrow">@Eyebrow</p>
+        }
+        <h1 class="@(!string.IsNullOrEmpty(Eyebrow) ? "mt-2" : "")">@Title</h1>
+        @if (!string.IsNullOrEmpty(Description))
+        {
+            <p class="mt-2 max-w-xl text-muted">@Description</p>
+        }
+        @if (SubContent is not null)
+        {
+            <div class="mt-2">@SubContent</div>
+        }
+    </div>
+    @if (Actions is not null)
+    {
+        <div class="flex flex-wrap items-center gap-2">@Actions</div>
+    }
+</header>
+
+@code {
+    [Parameter] public string Title { get; set; } = "";
+    [Parameter] public string? Eyebrow { get; set; }
+    [Parameter] public string? Description { get; set; }
+    [Parameter] public RenderFragment? Actions { get; set; }
+    [Parameter] public RenderFragment? SubContent { get; set; }
+}

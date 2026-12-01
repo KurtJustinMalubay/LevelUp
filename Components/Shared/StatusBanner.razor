@@ -1,0 +1,56 @@
+@* Gate component: shows loading, error or empty feedback, and renders content when data is available.
+   Demo is surfaced once in the shell sidebar, not on every page. *@
+@switch (Status)
+{
+    case LoadStatus.Idle:
+    case LoadStatus.Loading:
+        @if (SkeletonRows is int rows && rows > 0)
+        {
+            <div class="card" role="status" aria-label="Loading your data">
+                <div class="grid gap-3" aria-hidden="true">
+                    @for (var i = 0; i < rows; i++)
+                    {
+                        <Skeleton Height="h-5" Width="@(i % 2 == 0 ? "w-2/3" : "w-full")" />
+                    }
+                </div>
+                <span class="sr-only">Loading your data…</span>
+            </div>
+        }
+        else
+        {
+            <div class="card flex items-center gap-3 text-muted" role="status">
+                <span class="h-5 w-5 animate-spin rounded-full border-2 border-line border-t-accent"></span>
+                Loading your data…
+            </div>
+        }
+        break;
+
+    case LoadStatus.Error:
+        <ErrorState Title="Couldn't load your data" Message="@Error" OnRetry="OnRetry" />
+        break;
+
+    default:
+        if (IsEmpty)
+        {
+            <EmptyState Title="@EmptyTitle" Text="@EmptyText" ActionHref="@ActionHref" ActionLabel="@ActionLabel" />
+        }
+        else
+        {
+            @ChildContent
+        }
+        break;
+}
+
+@code {
+    [Parameter] public LoadStatus Status { get; set; }
+    [Parameter] public string? Error { get; set; }
+    [Parameter] public bool IsEmpty { get; set; }
+    [Parameter] public string EmptyTitle { get; set; } = "Nothing here yet";
+    [Parameter] public string EmptyText { get; set; } = "";
+    [Parameter] public string? ActionHref { get; set; }
+    [Parameter] public string ActionLabel { get; set; } = "Get started";
+    [Parameter] public EventCallback OnRetry { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    /// <summary>Optional skeleton row count for loading state. Default keeps spinner.</summary>
+    [Parameter] public int? SkeletonRows { get; set; }
+}

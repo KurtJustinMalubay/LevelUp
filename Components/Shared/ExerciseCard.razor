@@ -1,0 +1,56 @@
+<article class="card flex gap-4 !p-4 transition-colors @(Completed ? "opacity-70" : "")">
+    <button type="button" role="checkbox" aria-checked="@(Completed ? "true" : "false")"
+            aria-label="@(Completed ? $"Mark {Exercise.Name} as not done" : $"Mark {Exercise.Name} as done")"
+            class="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full border-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring @(Completed ? "border-good bg-good text-white" : "border-line text-transparent hover:border-accent")"
+            @onclick="OnToggle">
+        <Icon Name="check" Class="h-5 w-5" />
+    </button>
+
+    <div class="min-w-0 flex-1">
+        <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <h3 class="text-xl @(Completed ? "line-through" : "")">@Exercise.Name</h3>
+            <span class="chip">@Exercise.MuscleGroup</span>
+            @if (Exercise.IsConditioning)
+            {
+                <span class="chip chip-water">Conditioning</span>
+            }
+        </div>
+
+        <dl class="mt-2 flex flex-wrap gap-x-6 gap-y-1 text-sm">
+            @if (!Exercise.IsConditioning)
+            {
+                <div><dt class="inline text-muted">Sets </dt><dd class="inline font-semibold">@Exercise.Sets</dd></div>
+            }
+            <div><dt class="inline text-muted">@(Exercise.IsConditioning ? "Work " : "Reps ")</dt><dd class="inline font-semibold">@Exercise.Reps</dd></div>
+            @if (Exercise.RestSeconds > 0)
+            {
+                <div><dt class="inline text-muted">Rest </dt><dd class="inline font-semibold">@FormatRest(Exercise.RestSeconds)</dd></div>
+            }
+        </dl>
+
+        @if (Exercise.RestSeconds > 0)
+        {
+            <button type="button" class="btn btn-ghost mt-3 !px-3 !py-1.5 text-xs"
+                    @onclick="() => OnStartRest.InvokeAsync(Exercise.RestSeconds)">
+                <Icon Name="rest" Class="h-4 w-4" /> Rest @FormatRest(Exercise.RestSeconds)
+            </button>
+        }
+
+        @if (!string.IsNullOrWhiteSpace(Exercise.Instructions))
+        {
+            <details class="mt-2 text-sm">
+                <summary class="cursor-pointer font-medium text-accent">Coaching cue · How to do it</summary>
+                <p class="mt-1 max-w-prose text-muted">@Exercise.Instructions</p>
+            </details>
+        }
+    </div>
+</article>
+
+@code {
+    [Parameter, EditorRequired] public WorkoutExercise Exercise { get; set; } = default!;
+    [Parameter] public bool Completed { get; set; }
+    [Parameter] public EventCallback OnToggle { get; set; }
+    [Parameter] public EventCallback<int> OnStartRest { get; set; }
+
+    private static string FormatRest(int s) => s >= 60 && s % 60 == 0 ? $"{s / 60} min" : $"{s} sec";
+}

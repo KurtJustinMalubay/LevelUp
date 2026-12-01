@@ -1,0 +1,42 @@
+@* Standardized progress bar with ARIA. Value is clamped 0..Max for width; aria-valuenow reflects clamped value. *@
+<div class="progress @SizeClass @TrackClass @Class"
+     role="progressbar"
+     aria-valuemin="@Min"
+     aria-valuemax="@Max"
+     aria-valuenow="@NowClamped"
+     aria-label="@Label">
+    <div class="progress-fill @ToneClass" style="width:@Percent%"></div>
+</div>
+
+@code {
+    [Parameter] public double Value { get; set; }
+    [Parameter] public double Min { get; set; } = 0;
+    [Parameter] public double Max { get; set; } = 100;
+    [Parameter] public string? Label { get; set; }
+    /// <summary>good | accent | water | warn | bad</summary>
+    [Parameter] public string Tone { get; set; } = "good";
+    /// <summary>thin | normal | thick</summary>
+    [Parameter] public string Size { get; set; } = "normal";
+    [Parameter] public string? Class { get; set; }
+
+    private double NowClamped => Math.Clamp(Value, Min, Max);
+    private double Percent => Max <= Min ? 0 : Math.Clamp((Value - Min) / (Max - Min) * 100, 0, 100);
+
+    private string SizeClass => Size switch
+    {
+        "thin" => "progress-thin",
+        "thick" => "progress-thick",
+        _ => ""
+    };
+
+    private string ToneClass => Tone switch
+    {
+        "accent" => "progress-accent",
+        "water" => "progress-water",
+        "warn" => "bg-warn",
+        "bad" => "bg-bad",
+        _ => ""
+    };
+
+    private string TrackClass => "";
+}

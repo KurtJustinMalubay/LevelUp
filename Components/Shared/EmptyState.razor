@@ -1,0 +1,38 @@
+@* Consistent empty state. Keeps existing `.card`/text-center styling. *@
+<div class="card text-center @Class" role="@Role">
+    @if (!string.IsNullOrEmpty(Icon))
+    {
+        <div class="mx-auto mb-3 grid h-12 w-12 place-items-center rounded-full bg-sunken text-muted" aria-hidden="true">
+            <Icon Name="@Icon" Class="h-6 w-6" />
+        </div>
+    }
+    <h2>@Title</h2>
+    @if (!string.IsNullOrEmpty(Text))
+    {
+        <p class="mx-auto mt-2 max-w-md text-muted">@Text</p>
+    }
+    @if (ChildContent is not null)
+    {
+        <div class="mt-3">@ChildContent</div>
+    }
+    @if (!string.IsNullOrEmpty(ActionHref))
+    {
+        <a href="@ActionHref" class="btn btn-primary mt-5">@ActionLabel</a>
+    }
+    else if (OnAction.HasDelegate)
+    {
+        <button type="button" class="btn btn-primary mt-5" @onclick="OnAction">@ActionLabel</button>
+    }
+</div>
+
+@code {
+    [Parameter] public string Title { get; set; } = "Nothing here yet";
+    [Parameter] public string? Text { get; set; }
+    [Parameter] public string? Icon { get; set; }
+    [Parameter] public string? ActionHref { get; set; }
+    [Parameter] public string ActionLabel { get; set; } = "Get started";
+    [Parameter] public EventCallback OnAction { get; set; }
+    [Parameter] public string? Role { get; set; }
+    [Parameter] public string? Class { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

@@ -1,0 +1,21 @@
+@* Small pill. Keeps `.chip`; adds tones. Often used for provenance labels. *@
+<span class="chip @ToneClass @Class" role="@Role">@ChildContent</span>
+
+@code {
+    /// <summary>neutral | good | warn | bad | accent | info | water</summary>
+    [Parameter] public string Tone { get; set; } = "neutral";
+    [Parameter] public string? Class { get; set; }
+    [Parameter] public string? Role { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    private string ToneClass => Tone switch
+    {
+        "good" => "chip-good",
+        "warn" => "chip-warn",
+        "bad" => "chip-bad",
+        "accent" => "chip-accent",
+        "info" => "chip-info",
+        "water" => "chip-water",
+        _ => ""
+    };
+}

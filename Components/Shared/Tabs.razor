@@ -1,0 +1,10 @@
+@* Sticky tab bar wrapper. Children supply role="tab" buttons. Keeps role="tablist". *@
+<div class="@Class" role="tablist" aria-label="@AriaLabel">
+    @ChildContent
+</div>
+
+@code {
+    [Parameter] public string? AriaLabel { get; set; }
+    [Parameter] public string? Class { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

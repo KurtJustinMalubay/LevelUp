@@ -1,0 +1,27 @@
+@* Compact metric tile using `.stat-num`. *@
+<div class="card !p-4 md:!p-5 @Class" role="group" aria-label="@AriaLabel">
+    <div class="flex items-center justify-between gap-2">
+        <p class="text-xs font-semibold uppercase tracking-wide text-muted">@Label</p>
+        @if (Trailing is not null) { @Trailing }
+    </div>
+    <p class="stat-num mt-2 text-3xl">@Value@if (!string.IsNullOrEmpty(Unit)) { <span class="text-base">@Unit</span> }</p>
+    @if (ChildContent is not null)
+    {
+        <div class="mt-2">@ChildContent</div>
+    }
+    @if (!string.IsNullOrEmpty(Hint))
+    {
+        <p class="mt-1 text-xs text-muted">@Hint</p>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    [Parameter] public string Value { get; set; } = "";
+    [Parameter] public string? Unit { get; set; }
+    [Parameter] public string? Hint { get; set; }
+    [Parameter] public string? AriaLabel { get; set; }
+    [Parameter] public string? Class { get; set; }
+    [Parameter] public RenderFragment? Trailing { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

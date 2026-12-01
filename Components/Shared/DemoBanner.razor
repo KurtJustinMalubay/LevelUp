@@ -1,0 +1,8 @@
+@* Demo-mode honesty banner. Keeps exact copy; restyled. *@
+<div class="card mb-4 border-warn @Class" role="status">
+    <p><strong>Demo mode:</strong> data is stored in memory and will reset when the app stops. Add Supabase settings to use a database.</p>
+</div>
+
+@code {
+    [Parameter] public string? Class { get; set; }
+}

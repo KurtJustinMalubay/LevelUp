@@ -1,0 +1,106 @@
+<aside class="desktop-sidebar hidden shrink-0 border-r border-line p-4 md:fixed md:inset-y-0 md:left-0 md:flex md:h-screen md:w-64 md:flex-col md:overflow-y-auto">
+    <div class="px-2 pb-5 pt-1">
+        <a href="" class="inline-flex min-w-0 items-center gap-2.5 font-display text-3xl font-bold leading-none tracking-tight" aria-label="Level Up home">
+            <span class="brand-mark"><Icon Name="dumbbell" Class="h-5 w-5" /></span>
+            <span class="truncate">Level Up</span>
+            @if (Demo)
+            {
+                <span class="chip chip-accent shrink-0" aria-label="Demo mode">Demo</span>
+            }
+        </a>
+    </div>
+    <section class="mb-4 rounded-xl border border-line bg-sunken p-3" aria-label="Current training goal">
+        <p class="text-xs font-semibold uppercase tracking-wider text-muted">Active goal</p>
+        @if (Goal is not null)
+        {
+            <p class="mt-1 truncate font-semibold">@Goal</p>
+            <p class="mt-1 text-xs text-muted">@Streak day streak</p>
+        }
+        else
+        {
+            <p class="mt-1 text-sm text-muted">Create a plan to get started.</p>
+        }
+    </section>
+    <nav aria-label="Main" class="flex flex-col gap-1">
+        @foreach (var item in Items)
+        {
+            <NavLink href="@item.Href" Match="@item.Match" class="nav-link">
+                <Icon Name="@item.Icon" />
+                <span>@item.Label</span>
+            </NavLink>
+        }
+    </nav>
+    <div class="mt-auto grid min-w-0 grid-cols-1 gap-1 pt-4">
+        <button type="button" class="nav-link" @onclick="OnOpenAiEngine">
+            <span class="h-2.5 w-2.5 shrink-0 rounded-full @(AiConnected ? "bg-good" : "bg-warn")" aria-hidden="true"></span>
+            <span class="min-w-0 flex-1 truncate">@AiStatus</span>
+            <Icon Name="chevron-right" Class="h-4 w-4 shrink-0" />
+        </button>
+        <button type="button" class="nav-link" @onclick="OnToggleTheme" aria-pressed="@(IsDark ? "true" : "false")">
+            <Icon Name="@(IsDark ? "sun" : "moon")" />
+            <span>@(IsDark ? "Light mode" : "Dark mode")</span>
+        </button>
+        <NavLink href="settings" class="nav-link">
+            <Icon Name="settings" />
+            <span>Settings</span>
+        </NavLink>
+        @if (AccountLabel is not null)
+        {
+            <AccountSwitcher AccountLabel="@AccountLabel" Demo="Demo" Error="@AccountActionError"
+                             OnSwitchAccount="OnSwitchAccount" OnSignOut="OnSignOut" />
+        }
+    </div>
+</aside>
+
+@* Mobile bottom bar: 4 primary tabs + More = 5 max. No route is unreachable. *@
+<nav aria-label="Main" class="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur safe-left safe-right md:hidden">
+    @foreach (var item in MobilePrimary)
+    {
+        <NavLink href="@item.Href" Match="@item.Match" class="tab-link min-w-0 px-1">
+            <Icon Name="@item.Icon" Class="h-6 w-6" />
+            <span class="w-full truncate px-0.5 text-xs font-medium">@item.Label</span>
+        </NavLink>
+    }
+    <button type="button" class="tab-link min-w-0 cursor-pointer px-1" @onclick="OnOpenMore" aria-haspopup="dialog" aria-label="More options">
+        <Icon Name="more" Class="h-6 w-6" />
+        <span class="w-full truncate px-0.5 text-xs font-medium">More</span>
+    </button>
+</nav>
+
+@code {
+    [Parameter] public bool IsDark { get; set; }
+    [Parameter] public EventCallback OnToggleTheme { get; set; }
+    [Parameter] public EventCallback OnOpenAiEngine { get; set; }
+    [Parameter] public string AiStatus { get; set; } = "AI Not Ready";
+    [Parameter] public bool AiConnected { get; set; }
+    [Parameter] public string? Goal { get; set; }
+    [Parameter] public int Streak { get; set; }
+    [Parameter] public string? AccountLabel { get; set; }
+    [Parameter] public string? AccountActionError { get; set; }
+    [Parameter] public EventCallback OnSignOut { get; set; }
+    [Parameter] public EventCallback OnSwitchAccount { get; set; }
+    [Parameter] public EventCallback OnOpenMore { get; set; }
+    [Parameter] public bool Demo { get; set; }
+
+    private sealed record NavItem(string Href, string Label, string Icon, NavLinkMatch Match = NavLinkMatch.Prefix);
+
+    // Order: Home · Plan · Workouts · Coach · Nutrition · Progress. Routes unchanged.
+    private static readonly NavItem[] Items =
+    [
+        new("", "Home", "home", NavLinkMatch.All),
+        new("plan", "Plan", "plan"),
+        new("workouts", "Workouts", "dumbbell"),
+        new("coach", "Coach", "sparkles"),
+        new("nutrition", "Nutrition", "leaf"),
+        new("progress", "Progress", "trend")
+    ];
+
+    // Mobile primary tabs (4 + More = 5). Additive; `Items` for desktop is unchanged.
+    private static readonly NavItem[] MobilePrimary =
+    [
+        new("", "Today", "home", NavLinkMatch.All),
+        new("workouts", "Train", "dumbbell"),
+        new("coach", "Coach", "sparkles"),
+        new("nutrition", "Fuel", "leaf")
+    ];
+}
