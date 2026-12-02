@@ -1,0 +1,240 @@
+@page "/settings"
+@inject AiSettingsService AiConfig
+@inject AiModelDiscoveryService Discovery
+
+<PageTitle>Settings – Level Up</PageTitle>
+
+<PageHeader Title="Settings" Description="Configure the AI provider used for your streamed fitness assessment." />
+
+<section class="card mt-6 max-w-2xl" aria-labelledby="ai-settings-heading">
+    <h2 id="ai-settings-heading">AI provider</h2>
+    <p class="mt-2 text-sm text-muted">
+        Choose your provider, discover its supported models, and select automatic or manual model selection.
+        The API key is never displayed after saving.
+    </p>
+
+    <div class="mt-4 rounded-lg bg-sunken p-3 text-sm text-muted">
+        Your API key is encrypted on the app server before it is stored in your account's database row.
+        The database stores ciphertext; only this app server, using its private Data Protection key ring, can decrypt it.
+        The key is never sent back to the browser after saving, and is sent only to your selected provider for AI requests.
+    </div>
+
+    <p class="mt-4 text-sm" role="status">
+        @if (AiConfig.HasApiKey)
+        {
+            <span class="chip chip-good">An API key is configured</span>
+        }
+        else
+        {
+            <span class="chip chip-warn">No API key configured</span>
+        }
+    </p>
+    @if (AiConfig.PersistenceError is not null)
+    {
+        <p class="mt-3 rounded-lg border border-warn p-3 text-sm text-warn" role="alert">@AiConfig.PersistenceError</p>
+    }
+
+    <form class="mt-4 grid gap-4" @onsubmit="RequestSave" @onsubmit:preventDefault>
+        <div>
+            <label class="label" for="ai-provider">Provider</label>
+            <select id="ai-provider" class="field" @bind="_provider" @bind:after="ProviderChangedAsync">
+                @foreach (var provider in AiProviders.All)
+                {
+                    <option value="@provider">@provider</option>
+                }
+            </select>
+        </div>
+
+        <div>
+            <label class="label" for="ai-base-url">API base URL</label>
+            <input id="ai-base-url" class="field" type="url" maxlength="500" required
+                   @bind="_baseUrl" placeholder="@AiSettingsService.DefaultBaseUrl(_provider)" />
+            <p class="mt-1 text-xs text-muted">Remote endpoints require HTTPS. HTTP is allowed only for a loopback development server.</p>
+        </div>
+
+        <div>
+            <fieldset>
+                <legend class="label">Model selection</legend>
+                <div class="flex flex-wrap gap-4 text-sm">
+                    <label class="flex items-center gap-2">
+                        <input type="radio" name="ai-model-mode" checked="@_autoDetect" @onchange="() => SetAutoDetect(true)" />
+                        Auto-detect best model
+                    </label>
+                    <label class="flex items-center gap-2">
+                        <input type="radio" name="ai-model-mode" checked="@(!_autoDetect)" @onchange="() => SetAutoDetect(false)" />
+                        Choose manually
+                    </label>
+                </div>
+            </fieldset>
+            @if (_autoDetect)
+            {
+                <p class="mt-2 text-sm text-muted">
+                    @if (string.IsNullOrWhiteSpace(_model))
+                    {
+                        <span>Save a valid key, then scan to select the best available text model.</span>
+                    }
+                    else
+                    {
+                        <span>Selected automatically: <strong class="text-ink">@_model</strong></span>
+                    }
+                </p>
+            }
+            else if (Discovery.Models.Count > 0)
+            {
+                <label class="label mt-3" for="ai-model">Available models</label>
+                <select id="ai-model" class="field" @bind="_model" required>
+                    @foreach (var model in Discovery.Models)
+                    {
+                        <option value="@model.Id">@model.DisplayName</option>
+                    }
+                </select>
+            }
+            else
+            {
+                <label class="label mt-3" for="ai-model">Model name</label>
+                <input id="ai-model" class="field" type="text" maxlength="200" required
+                       @bind="_model" placeholder="Enter a model name or scan available models" />
+            }
+            <button type="button" class="btn btn-ghost mt-3" disabled="@(Discovery.IsRefreshing || !HasCurrentSettings)" @onclick="ScanModelsAsync">
+                @(Discovery.IsRefreshing ? "Scanning models…" : "Re-scan models")
+            </button>
+            @if (!HasCurrentSettings)
+            {
+                <p class="hint">Save the selected provider and key before scanning its models.</p>
+            }
+            @if (Discovery.LastScan is DateTimeOffset scanned)
+            {
+                <p class="hint">Last scanned @scanned.ToLocalTime().ToString("g").</p>
+            }
+        </div>
+
+        <div>
+            <label class="label" for="ai-api-key">API key</label>
+            <input id="ai-api-key" class="field" type="password" maxlength="1000"
+                   autocomplete="new-password" @bind="_apiKey"
+                   placeholder="@(_provider == AiConfig.Provider && AiConfig.HasApiKey ? "Leave blank to keep the current key" : "Enter your provider API key")" />
+        </div>
+
+        @if (Discovery.Error is not null)
+        {
+            <p class="rounded-lg border border-warn p-3 text-sm" role="status">@Discovery.Error</p>
+        }
+
+        @if (_provider == AiConfig.Provider && AiConfig.HasApiKey)
+        {
+            <label class="flex items-center gap-2 text-sm">
+                <input type="checkbox" @bind="_clearApiKey" />
+                Remove the current key from my account
+            </label>
+        }
+
+        @if (_error is not null)
+        {
+            <p class="rounded-lg border border-bad p-3 text-sm text-bad" role="alert">@_error</p>
+        }
+        @if (_saved)
+        {
+            <p class="rounded-lg border border-good p-3 text-sm text-good" role="status">
+                Settings saved to your account. The API key is encrypted at rest.
+            </p>
+        }
+
+        <button type="submit" class="btn btn-primary justify-self-start">Save AI settings</button>
+    </form>
+</section>
+
+@* Confirm removing a stored key for this session (D2). Still calls TryUpdate with clearApiKey. *@
+<ConfirmDialog IsOpen="_confirmClearKey"
+               IsOpenChanged="v => _confirmClearKey = v"
+               Title="Remove the current key?"
+               Message="The encrypted API key will be removed from your account. You'll need to enter it again to use AI."
+               ConfirmLabel="Remove key"
+               Danger="true"
+               OnConfirm="Save" />
+
+@code {
+    private string _provider = AiProviders.OpenAiCompatible;
+    private string _baseUrl = "";
+    private string _model = "";
+    private string _apiKey = "";
+    private string? _error;
+    private bool _autoDetect;
+    private bool _clearApiKey;
+    private bool _saved;
+    private bool _confirmClearKey;
+    private bool HasCurrentSettings =>
+        string.Equals(_provider, AiConfig.Provider, StringComparison.Ordinal)
+        && string.Equals(_baseUrl.TrimEnd('/'), AiConfig.BaseUrl.TrimEnd('/'), StringComparison.Ordinal)
+        && AiConfig.HasApiKey;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        await AiConfig.LoadAsync();
+        _provider = AiConfig.Provider;
+        _baseUrl = AiConfig.BaseUrl;
+        _model = AiConfig.Model;
+        _autoDetect = AiConfig.AutoDetectModel;
+        if (AiConfig.IsConfigured)
+        {
+            await Discovery.RefreshAsync();
+            await AiConfig.PersistAsync();
+            _model = AiConfig.Model;
+        }
+        StateHasChanged();
+    }
+
+    private Task ProviderChangedAsync()
+    {
+        _baseUrl = AiSettingsService.DefaultBaseUrl(_provider);
+        _model = "";
+        _apiKey = "";
+        _clearApiKey = false;
+        return Task.CompletedTask;
+    }
+
+    private void SetAutoDetect(bool enabled)
+    {
+        _autoDetect = enabled;
+        _saved = false;
+    }
+
+    private async Task ScanModelsAsync()
+    {
+        _saved = false;
+        await Discovery.RefreshAsync(force: true);
+        await AiConfig.PersistAsync();
+        _model = AiConfig.Model;
+    }
+
+    // Behavior-preserving addition: confirm removing a stored key before saving with clearApiKey.
+    private async Task RequestSave()
+    {
+        if (_clearApiKey && _provider == AiConfig.Provider && AiConfig.HasApiKey)
+        {
+            _confirmClearKey = true;
+            return;
+        }
+        await Save();
+    }
+
+    private async Task Save()
+    {
+        _confirmClearKey = false;
+        _saved = false;
+        if (!AiConfig.TryUpdate(_provider, _baseUrl, _model, _apiKey, _autoDetect, _clearApiKey, out _error))
+            return;
+
+        _saved = await AiConfig.PersistAsync();
+        _baseUrl = AiConfig.BaseUrl;
+        _model = AiConfig.Model;
+        _apiKey = "";
+        _clearApiKey = false;
+        if (AiConfig.HasApiKey)
+        {
+            await Discovery.RefreshAsync(force: true);
+            _saved = await AiConfig.PersistAsync() || _saved;
+            _model = AiConfig.Model;
+        }
+    }
+}

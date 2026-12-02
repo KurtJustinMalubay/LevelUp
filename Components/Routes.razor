@@ -1,0 +1,74 @@
+@inject AuthService Auth
+@inject AppStateService State
+@inject AiSettingsService AiConfig
+@inject NavigationManager Navigation
+
+@if (!_ready)
+{
+    <main class="grid min-h-screen place-items-center p-6">
+        <div class="text-center">
+            <p class="font-display text-3xl font-bold">Level Up</p>
+            <p class="mt-2 text-sm text-muted">Restoring your secure workspace…</p>
+        </div>
+    </main>
+}
+else
+{
+    <Router AppAssembly="typeof(Program).Assembly">
+        <Found Context="routeData">
+            @if (Auth.IsAuthenticated || IsAnonymousPage(routeData.PageType))
+            {
+                <RouteView RouteData="routeData" DefaultLayout="typeof(MainLayout)" />
+                <FocusOnNavigate RouteData="routeData" Selector="h1" />
+            }
+            else
+            {
+                <RedirectToLogin />
+            }
+        </Found>
+        <NotFound>
+            @if (Auth.IsAuthenticated)
+            {
+                <LayoutView Layout="typeof(MainLayout)">
+                    <div class="card">
+                        <h1>Page not found</h1>
+                        <p class="mt-3 text-muted">That page doesn't exist.</p>
+                        <a href="" class="btn btn-primary mt-5">Back to dashboard</a>
+                    </div>
+                </LayoutView>
+            }
+            else
+            {
+                <RedirectToLogin />
+            }
+        </NotFound>
+    </Router>
+}
+
+@code {
+    private bool _ready;
+
+    private static bool IsAnonymousPage(Type pageType) =>
+        pageType == typeof(Login) || pageType == typeof(Register);
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+
+        await Auth.InitializeAsync();
+        if (Auth.IsAuthenticated)
+        {
+            await State.ReloadAsync();
+            await AiConfig.LoadAsync();
+            var currentPath = Navigation.ToBaseRelativePath(Navigation.Uri);
+            if ((State.Status is LoadStatus.Ready or LoadStatus.Demo)
+                && State.Profile is null
+                && !currentPath.StartsWith("assessment", StringComparison.OrdinalIgnoreCase))
+                Navigation.NavigateTo("/assessment", replace: true);
+        }
+
+        _ready = true;
+        StateHasChanged();
+    }
+
+}

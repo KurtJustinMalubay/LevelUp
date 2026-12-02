@@ -1,0 +1,163 @@
+@inject AiSettingsService AiConfig
+@inject AiModelDiscoveryService Discovery
+@inject IJSRuntime JS
+@implements IAsyncDisposable
+
+@if (IsOpen)
+{
+    <div class="modal-overlay" @onclick="CloseAsync">
+        <section @ref="_panel" class="modal-panel card shadow-pop" role="dialog" aria-modal="true" aria-labelledby="ai-engine-heading" @onclick:stopPropagation @onkeydown="OnKeyDown" tabindex="-1">
+            <header class="flex items-start justify-between gap-4">
+                <div>
+                    <h2 id="ai-engine-heading">AI engine</h2>
+                    <p class="mt-1 text-sm text-muted">Connection and model status</p>
+                </div>
+                <button type="button" class="btn btn-ghost !px-3 !py-1.5" @onclick="CloseAsync" aria-label="Close AI engine panel">Close</button>
+            </header>
+
+            <div class="mt-4 flex flex-wrap items-center gap-2">
+                <span class="chip @(StatusIsGood ? "chip-good text-good" : "chip-warn text-warn")">@ConnectionStatus</span>
+                @if (Discovery.IsRefreshing)
+                {
+                    <span class="text-sm text-muted">Checking provider…</span>
+                }
+            </div>
+
+            <p class="mt-3 text-sm text-muted">
+                @if (Discovery.IsConnected)
+                {
+                    <span>Connected to @AiConfig.Provider. Selected model: <strong class="text-ink">@AiConfig.Model</strong>.</span>
+                }
+                else if (Discovery.Error is not null)
+                {
+                    @Discovery.Error
+                }
+                else
+                {
+                    <span>Deterministic plan and nutrition tools remain available while AI is offline.</span>
+                }
+            </p>
+
+            <fieldset class="mt-5">
+                <legend class="label">Model mode</legend>
+                <div class="flex flex-wrap gap-3">
+                    <button type="button" class="btn @(_autoDetect ? "btn-primary" : "btn-ghost")" @onclick="UseAutoAsync">
+                        Auto-detect best
+                    </button>
+                    <button type="button" class="btn @(!_autoDetect ? "btn-primary" : "btn-ghost")"
+                            disabled="@(Discovery.Models.Count == 0)" @onclick="UseManual">
+                        Manual
+                    </button>
+                </div>
+            </fieldset>
+
+            @if (!_autoDetect)
+            {
+                <div class="mt-4">
+                    <label class="label" for="ai-engine-model">Available model</label>
+                    <select id="ai-engine-model" class="field" value="@AiConfig.Model" @onchange="SelectModel">
+                        @foreach (var model in Discovery.Models)
+                        {
+                            <option value="@model.Id">@model.DisplayName</option>
+                        }
+                    </select>
+                </div>
+            }
+
+            @if (Discovery.Error is not null && Discovery.IsConnected == false)
+            {
+                <p class="mt-3 rounded-lg border border-warn p-3 text-sm" role="status">@Discovery.Error</p>
+            }
+
+            <footer class="mt-5 flex flex-wrap items-center justify-between gap-3">
+                <button type="button" class="btn btn-ghost" disabled="@Discovery.IsRefreshing" @onclick="RescanAsync">
+                    @(Discovery.IsRefreshing ? "Scanning…" : "Re-scan models")
+                </button>
+                <a href="settings" class="btn btn-primary" @onclick="CloseAsync">Configure AI</a>
+            </footer>
+        </section>
+    </div>
+}
+
+@code {
+    [Parameter] public bool IsOpen { get; set; }
+    [Parameter] public EventCallback<bool> IsOpenChanged { get; set; }
+
+    private bool _autoDetect;
+    private bool _wasOpen;
+    private bool _jsOpen;
+    private ElementReference _panel;
+    private bool StatusIsGood => Discovery.IsConnected;
+    private string ConnectionStatus => Discovery.ErrorStatus is System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden
+        ? "Invalid key"
+        : Discovery.IsConnected
+            ? "Connected"
+            : "Fallback mode";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _autoDetect = AiConfig.AutoDetectModel;
+        if (IsOpen && AiConfig.IsConfigured)
+            await Discovery.RefreshAsync();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (IsOpen && !_wasOpen)
+        {
+            _wasOpen = true;
+            try { await JS.InvokeVoidAsync("levelUpModal.open", _panel); _jsOpen = true; } catch { }
+        }
+        else if (!IsOpen && _wasOpen)
+        {
+            _wasOpen = false;
+            await CloseJsAsync();
+        }
+    }
+
+    private async Task OnKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape") await CloseAsync();
+    }
+
+    private async Task UseAutoAsync()
+    {
+        _autoDetect = true;
+        if (Discovery.Models.Count == 0)
+            await Discovery.RefreshAsync(force: true);
+        if (Discovery.Models.Count > 0)
+            AiConfig.UseAutoModel(Discovery.Models[0].Id);
+    }
+
+    private void UseManual()
+    {
+        _autoDetect = false;
+        AiConfig.SelectModel(AiConfig.Model);
+    }
+
+    private void SelectModel(ChangeEventArgs args)
+    {
+        if (args.Value is string model && !string.IsNullOrWhiteSpace(model))
+            AiConfig.SelectModel(model);
+    }
+
+    private Task RescanAsync() => Discovery.RefreshAsync(force: true);
+
+    private async Task CloseAsync()
+    {
+        await IsOpenChanged.InvokeAsync(false);
+    }
+
+    private async Task CloseJsAsync()
+    {
+        if (!_jsOpen) return;
+        _jsOpen = false;
+        try { await JS.InvokeVoidAsync("levelUpModal.close"); } catch { }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _wasOpen = false;
+        await CloseJsAsync();
+    }
+}

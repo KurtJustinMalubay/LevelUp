@@ -1,0 +1,46 @@
+<details class="account-switcher relative mt-2 w-full min-w-0 max-w-full border-t border-line pt-3">
+    <summary class="nav-link min-h-[52px] list-none justify-between" aria-label="Account options for @AccountLabel">
+        <span class="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-accent/15 text-xs font-bold text-accent" aria-hidden="true">@AvatarLetter</span>
+        <span class="min-w-0 flex-1">
+            <span class="block truncate text-ink">@AccountLabel</span>
+            <span class="block truncate text-xs text-muted">Account options</span>
+        </span>
+        <Icon Name="chevron-down" Class="account-switcher-chevron h-4 w-4 shrink-0 transition-transform" />
+    </summary>
+    <div class="absolute inset-x-0 bottom-full z-50 mb-2 max-h-[70vh] overflow-y-auto rounded-xl border border-line bg-surface p-2 shadow-pop">
+        <div class="border-b border-line px-3 py-2">
+            <p class="text-xs font-semibold uppercase tracking-wider text-muted">Signed in as</p>
+            <p class="mt-1 break-all text-sm font-semibold text-ink">@AccountLabel</p>
+            @if (Demo)
+            {
+                <span class="chip chip-accent mt-2">Local demo</span>
+            }
+        </div>
+        <div class="grid gap-1 pt-2">
+            <button type="button" class="nav-link" @onclick="OnSwitchAccount">
+                <Icon Name="plus" />
+                <span>Add or switch account</span>
+            </button>
+            <p class="px-3 text-xs leading-relaxed text-muted">You'll sign in with another account after this one is signed out.</p>
+            <button type="button" class="nav-link" @onclick="OnSignOut">
+                <Icon Name="logout" />
+                <span>Sign out</span>
+            </button>
+            @if (!string.IsNullOrWhiteSpace(Error))
+            {
+                <p class="m-2 rounded-lg border border-bad p-3 text-sm text-bad" role="alert">@Error</p>
+            }
+        </div>
+    </div>
+</details>
+
+@code {
+    [Parameter] public string? AccountLabel { get; set; }
+    [Parameter] public bool Demo { get; set; }
+    [Parameter] public string? Error { get; set; }
+    [Parameter] public EventCallback OnSwitchAccount { get; set; }
+    [Parameter] public EventCallback OnSignOut { get; set; }
+
+    private string AvatarLetter =>
+        string.IsNullOrWhiteSpace(AccountLabel) ? "A" : AccountLabel.Trim()[0].ToString().ToUpperInvariant();
+}

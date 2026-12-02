@@ -1,0 +1,153 @@
+@page "/register"
+@layout AuthLayout
+@inject AuthService Auth
+@inject AppStateService State
+@inject NavigationManager Navigation
+
+<PageTitle>Create account – Level Up</PageTitle>
+
+<section class="card !p-6 sm:!p-8" aria-labelledby="register-heading">
+    <p class="page-eyebrow">Start with your goal</p>
+    <h1 id="register-heading" class="mt-2">Create your account</h1>
+    <p class="mt-2 text-sm text-muted">Your first step after signing up is a short fitness assessment.</p>
+
+    @if (_message is not null)
+    {
+        <p class="mt-4 rounded-lg border border-good p-3 text-sm text-good" role="status">@_message</p>
+    }
+    @if (_error is not null)
+    {
+        <p class="mt-4 rounded-lg border border-bad p-3 text-sm text-bad" role="alert">@_error</p>
+    }
+
+
+    <EditForm Model="_form" OnValidSubmit="RegisterAsync" class="mt-6 grid gap-4">
+        <DataAnnotationsValidator />
+        <div>
+            <label class="label" for="register-email">Email</label>
+            <InputText id="register-email" class="field" type="email" autocomplete="email" @bind-Value="_form.Email" />
+            <ValidationMessage For="() => _form.Email" />
+        </div>
+        <div>
+            <label class="label" for="register-password">Password</label>
+            <div class="relative">
+                <InputText id="register-password" class="field !pr-11" type="@(_showPassword ? "text" : "password")" autocomplete="new-password" @bind-Value="_form.Password" />
+                <button type="button" class="absolute right-0 top-1/2 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-lg text-muted hover:text-ink"
+                        @onclick="() => _showPassword = !_showPassword"
+                        aria-label="@(_showPassword ? "Hide password" : "Show password")" aria-pressed="@(_showPassword ? "true" : "false")">
+                    <Icon Name="@(_showPassword ? "eye-off" : "eye")" Class="h-4 w-4" />
+                </button>
+            </div>
+            <p class="hint">Use at least 8 characters.</p>
+            <ValidationMessage For="() => _form.Password" />
+        </div>
+        <div>
+            <label class="label" for="register-confirm">Confirm password</label>
+            <InputText id="register-confirm" class="field" type="password" autocomplete="new-password" @bind-Value="_form.ConfirmPassword" />
+            <ValidationMessage For="() => _form.ConfirmPassword" />
+        </div>
+        <button type="submit" class="btn btn-primary w-full" disabled="@_busy">@(_busy ? "Creating account…" : "Create account")</button>
+    </EditForm>
+
+    @if (Auth.IsConfigured)
+    {
+        <p class="mt-4 text-xs leading-5 text-muted">If email confirmation is enabled, the confirmation link returns here to sign in. Your profile and workout history are private to your account.</p>
+    }
+
+    <p class="mt-6 text-center text-sm text-muted">
+        Already have an account? <a href="login" class="font-semibold text-accent">Sign in</a>
+    </p>
+</section>
+
+@code {
+    private sealed class RegistrationForm
+    {
+        [System.ComponentModel.DataAnnotations.Required]
+        [System.ComponentModel.DataAnnotations.EmailAddress]
+        public string Email { get; set; } = "";
+
+        [System.ComponentModel.DataAnnotations.Required]
+        [System.ComponentModel.DataAnnotations.MinLength(8)]
+        public string Password { get; set; } = "";
+
+        [System.ComponentModel.DataAnnotations.Required]
+        [System.ComponentModel.DataAnnotations.Compare(nameof(Password), ErrorMessage = "Passwords do not match.")]
+        public string ConfirmPassword { get; set; } = "";
+    }
+
+    private readonly RegistrationForm _form = new();
+    private string? _error;
+    private string? _message;
+    private bool _busy;
+    private bool _showPassword;
+
+    protected override void OnInitialized()
+    {
+        if (Auth.IsAuthenticated)
+            Navigation.NavigateTo(State.Profile is null ? "/assessment" : "/", replace: true);
+    }
+
+    private async Task RegisterAsync()
+    {
+        _busy = true;
+        _error = null;
+        _message = null;
+        try
+        {
+            // No backend change: when Supabase isn't configured, use the local in-memory fallback.
+            if (!Auth.IsConfigured)
+            {
+                await Auth.ContinueAsDemoAsync();
+                await State.ReloadAsync();
+                Navigation.NavigateTo((State.Status is LoadStatus.Ready or LoadStatus.Demo) && State.Profile is null
+                    ? "/assessment"
+                    : "/", replace: true);
+                return;
+            }
+
+            var confirmationUrl = new Uri(new Uri(Navigation.BaseUri), "login?confirmed=1").ToString();
+            var signedIn = await Auth.RegisterAsync(_form.Email, _form.Password, confirmationUrl);
+            if (!signedIn)
+            {
+                _message = "Account request received. Check your email to confirm the account, then sign in.";
+                return;
+            }
+
+            await State.ReloadAsync();
+            Navigation.NavigateTo((State.Status is LoadStatus.Ready or LoadStatus.Demo) && State.Profile is null
+                ? "/assessment"
+                : "/", replace: true);
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task ContinueAsDemoAsync()
+    {
+        _busy = true;
+        _error = null;
+        _message = null;
+        try
+        {
+            await Auth.ContinueAsDemoAsync();
+            await State.ReloadAsync();
+            Navigation.NavigateTo((State.Status is LoadStatus.Ready or LoadStatus.Demo) && State.Profile is null
+                ? "/assessment"
+                : "/", replace: true);
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

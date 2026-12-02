@@ -1,0 +1,14 @@
+@* AI connection pill. Opens the AI engine panel. Keeps `.chip`. *@
+<button type="button" class="chip max-w-44 truncate @Class" @onclick="OnClick" aria-label="@AriaLabel" title="@Title">
+    <span class="mr-1 inline-block h-2 w-2 shrink-0 rounded-full @(Connected ? "bg-good" : "bg-warn")" aria-hidden="true"></span>
+    <span class="truncate">@Label</span>
+</button>
+
+@code {
+    [Parameter] public bool Connected { get; set; }
+    [Parameter] public string Label { get; set; } = "AI Offline";
+    [Parameter] public string? Title { get; set; }
+    [Parameter] public string AriaLabel { get; set; } = "Open AI engine status";
+    [Parameter] public string? Class { get; set; }
+    [Parameter] public EventCallback OnClick { get; set; }
+}
