@@ -1,0 +1,26 @@
+@* A chat message with a streaming caret and aria-live. Keeps whitespace-pre-wrap. *@
+<article class="rounded-xl p-3 text-sm whitespace-pre-wrap @AlignClass @Class" aria-live="@AriaLive">
+    @if (!string.IsNullOrEmpty(RoleLabel))
+    {
+        <p class="mb-1 text-xs font-semibold text-muted">@RoleLabel</p>
+    }
+    @Content
+    @if (Streaming)
+    {
+        <span class="streaming-caret" aria-label="Generating"></span>
+    }
+</article>
+
+@code {
+    [Parameter] public string Content { get; set; } = "";
+    [Parameter] public string? RoleLabel { get; set; }
+    [Parameter] public bool Streaming { get; set; }
+    /// <summary>user | assistant</summary>
+    [Parameter] public string Role { get; set; } = "assistant";
+    [Parameter] public string? Class { get; set; }
+    [Parameter] public string AriaLive { get; set; } = "polite";
+
+    private string AlignClass => Role == "user"
+        ? "ml-4 bg-accent/10 sm:ml-12"
+        : "mr-4 bg-sunken sm:mr-12";
+}

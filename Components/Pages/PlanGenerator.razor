@@ -1,0 +1,523 @@
+@page "/plan"
+@page "/assessment"
+@inherits AppPageBase
+@inject WorkoutGeneratorService Generator
+@inject AiWorkoutGeneratorService AiWorkoutGenerator
+@inject NutritionService NutritionCalc
+@inject AiSettingsService AiConfig
+@inject NavigationManager Navigation
+@inject PageMemoryService PageMemory
+
+<PageTitle>Plan generator – Level Up</PageTitle>
+
+<PageHeader Title="@(Navigation.Uri.Contains("/assessment", StringComparison.OrdinalIgnoreCase) ? "Your fitness assessment" : "Plan generator")" Description="Answer a few questions and get a weekly gym split with sets, reps and rest times, plus matching nutrition targets." />
+
+<div class="mt-6">
+    <StatusBanner Status="State.Status" Error="State.Error" OnRetry="State.ReloadAsync" />
+</div>
+
+@if (State.Status is not (LoadStatus.Idle or LoadStatus.Loading))
+{
+    @* Two-step stepper (visual only; same fields, same logic). *@
+    <ol class="mt-6 flex items-center gap-2 text-sm" aria-label="Progress">
+        <li class="flex items-center gap-2">
+            <span class="grid h-7 w-7 place-items-center rounded-full text-xs font-bold @(_preview is null ? "bg-accent text-accent-ink" : "bg-good text-white")" aria-hidden="true">@(_preview is null ? "1" : "✓")</span>
+            <span class="font-medium @(_preview is null ? "text-ink" : "text-muted")">Your details</span>
+        </li>
+        <li class="h-px flex-1 bg-line" aria-hidden="true"></li>
+        <li class="flex items-center gap-2">
+            <span class="grid h-7 w-7 place-items-center rounded-full text-xs font-bold @(_preview is not null ? "bg-accent text-accent-ink" : "bg-sunken text-muted")" aria-hidden="true">2</span>
+            <span class="font-medium @(_preview is not null ? "text-ink" : "text-muted")">Preview &amp; save</span>
+        </li>
+    </ol>
+
+    if (_preview is null)
+    {
+        <div class="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start">
+            <div class="grid gap-6">
+            <fieldset class="card" disabled="@_isGeneratingAi">
+                <legend class="sr-only">Fitness goal</legend>
+                <h2>Your goal</h2>
+                <div class="mt-4 grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label="Fitness goal">
+                    @foreach (var g in Goals.All)
+                    {
+                        <button type="button" role="radio" class="choice" aria-checked="@(_form.Goal == g ? "true" : "false")" @onclick="() => SetGoalAsync(g)">
+                            <span class="block font-display text-xl font-bold">@(g == Goals.MuscleGain ? "Muscle Gain (Hypertrophy)" : g)</span>
+                            <span class="mt-1 block text-sm text-muted">@Goals.Describe(g)</span>
+                        </button>
+                    }
+                </div>
+            </fieldset>
+
+            <section class="card" aria-labelledby="body-h">
+                <h2 id="body-h">About you</h2>
+                <p class="hint">Height, age, and sex help estimate nutrition needs. In your notes, state experience, available equipment (write “no equipment” for bodyweight-only), schedule, and constraints so AI can plan around them.</p>
+                <div class="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                    <div>
+                        <label class="label" for="f-weight">Current weight (kg)</label>
+                        <input id="f-weight" type="number" step="0.1" class="field" disabled="@_isGeneratingAi" @bind="_form.Weight" @bind:event="oninput" @onblur="PersistFormAsync" />
+                    </div>
+                    <div>
+                        <label class="label" for="f-target">Target weight (kg), optional</label>
+                        <input id="f-target" type="number" step="0.1" class="field" disabled="@_isGeneratingAi" @bind="_form.Target" @bind:event="oninput" @onblur="PersistFormAsync" />
+                    </div>
+                    <div>
+                        <label class="label" for="f-height">Height (cm)</label>
+                        <input id="f-height" type="number" step="1" class="field" disabled="@_isGeneratingAi" @bind="_form.Height" @bind:event="oninput" @onblur="PersistFormAsync" />
+                    </div>
+                    <div>
+                        <label class="label" for="f-age">Age</label>
+                        <input id="f-age" type="number" step="1" class="field" disabled="@_isGeneratingAi" @bind="_form.Age" @bind:event="oninput" @onblur="PersistFormAsync" />
+                    </div>
+                    <div>
+                        <label class="label" for="f-sex">Sex</label>
+                        <select id="f-sex" class="field" disabled="@_isGeneratingAi" @bind="_form.Sex" @bind:after="PersistFormAsync">
+                            @foreach (var s in Sexes.All)
+                            {
+                                <option value="@s">@s</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="sm:col-span-2 lg:col-span-3">
+                        <label class="label" for="f-training-notes">Training background, equipment, and constraints (optional)</label>
+                        <textarea id="f-training-notes" class="field" rows="3" maxlength="1000" disabled="@_isGeneratingAi" @bind="_form.TrainingNotes" @bind:event="oninput"
+                                  @onblur="PersistFormAsync"
+                                  placeholder="e.g. Beginner, no equipment, three short sessions each week"></textarea>
+                    </div>
+                </div>
+            </section>
+
+            <fieldset class="card">
+                <legend class="sr-only">Workout intensity</legend>
+                <h2>Intensity</h2>
+                <div class="mt-4 grid gap-3 sm:grid-cols-3" role="radiogroup" aria-label="Workout intensity">
+                    @foreach (var i in Intensities.All)
+                    {
+                        <button type="button" role="radio" class="choice" disabled="@_isGeneratingAi" aria-checked="@(_form.Intensity == i ? "true" : "false")" @onclick="() => SetIntensityAsync(i)">
+                            <span class="block font-display text-xl font-bold">@i</span>
+                            <span class="mt-1 block text-sm text-muted">@Intensities.Describe(i)</span>
+                        </button>
+                    }
+                </div>
+            </fieldset>
+
+            <fieldset class="card">
+                <legend class="sr-only">Timeline</legend>
+                <h2>Timeline</h2>
+                <div class="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4" role="radiogroup" aria-label="Timeline">
+                    @foreach (var w in new[] { 4, 8, 12, 16 })
+                    {
+                        <button type="button" role="radio" class="choice text-center" disabled="@_isGeneratingAi" aria-checked="@(_form.Weeks == w ? "true" : "false")" @onclick="() => SetWeeksAsync(w)">
+                            <span class="block font-display text-3xl font-bold">@w</span>
+                            <span class="text-sm text-muted">weeks</span>
+                        </button>
+                    }
+                </div>
+            </fieldset>
+
+            @if (_error is not null)
+            {
+                <p class="rounded-lg border border-bad p-3 text-sm text-bad" role="alert">@_error</p>
+            }
+            <div class="flex flex-wrap gap-3">
+                <button type="button" class="btn btn-primary" disabled="@(_isGeneratingAi || !AiConfig.IsConfigured)" @onclick="() => GeneratePreviewAsync(useAi: true)">
+                    @(_isGeneratingAi ? "Generating with AI…" : "Generate workout with AI")
+                </button>
+                <button type="button" class="btn btn-ghost" disabled="@_isGeneratingAi" @onclick="() => GeneratePreviewAsync(useAi: false)">
+                    Use predefined workout
+                </button>
+                @if (!AiConfig.IsConfigured)
+                {
+                    <p class="basis-full text-sm text-muted">Set up an AI provider in <a class="font-semibold text-accent underline" href="settings">Settings</a> to generate a survey-based workout. The predefined option uses your selected goal and intensity.</p>
+                }
+            </div>
+            @if (_isGeneratingAi)
+            {
+                <div class="flex flex-wrap items-center gap-3 rounded-lg bg-sunken p-3 text-sm" role="status" aria-live="polite" aria-busy="true">
+                    <svg class="h-5 w-5 shrink-0 animate-spin motion-reduce:animate-none text-accent" viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false">
+                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                        <path class="opacity-75" fill="currentColor" d="M12 2a10 10 0 00-10 10h4a6 6 0 016-6V2z"></path>
+                    </svg>
+                    <span>AI is designing a custom workout from your survey. No predefined workout is being used.</span>
+                    <button type="button" class="btn btn-ghost !px-3 !py-2" @onclick="CancelAiGeneration">Cancel</button>
+                </div>
+            }
+            </div>
+
+            <aside class="card h-fit lg:sticky lg:top-6" aria-labelledby="live-preview-heading">
+                <div class="flex items-start justify-between gap-3">
+                    <div>
+                        <p class="text-xs font-semibold uppercase tracking-wider text-accent">Survey snapshot</p>
+                        <h2 id="live-preview-heading" class="mt-1 text-xl">Your training setup</h2>
+                    </div>
+                    <span class="chip">Plan options</span>
+                </div>
+                <dl class="mt-5 grid grid-cols-2 gap-3 text-sm">
+                    <div><dt class="text-muted">Goal</dt><dd class="mt-1 font-semibold">@_form.Goal</dd></div>
+                    <div><dt class="text-muted">Level</dt><dd class="mt-1 font-semibold">@_form.Intensity</dd></div>
+                    <div><dt class="text-muted">Duration</dt><dd class="mt-1 font-semibold">@_form.Weeks weeks</dd></div>
+                    <div><dt class="text-muted">Sessions</dt><dd class="mt-1 font-semibold">@DaysPerWeek(_form.Goal, _form.Intensity) / week</dd></div>
+                </dl>
+                @if (LiveNutrition is { } live)
+                {
+                    <div class="mt-5 border-t border-line pt-4">
+                        <p class="text-xs font-semibold uppercase tracking-wider text-muted">Estimated daily target</p>
+                        <p class="stat-num mt-2 text-3xl">@live.TargetCalories <span class="text-base">kcal</span></p>
+                        <p class="mt-2 text-sm text-muted">@live.ProteinG g protein · @live.WaterLiters.ToString("0.0") L water</p>
+                        <p class="mt-2 text-xs text-muted">@live.PaceNote</p>
+                    </div>
+                }
+                else
+                {
+                    <p class="mt-5 border-t border-line pt-4 text-sm text-muted">Add your weight, height, and age to preview nutrition targets.</p>
+                }
+                <p class="mt-4 rounded-lg bg-sunken p-3 text-xs text-muted">
+                    AI generation uses your goal, experience, schedule, equipment, and constraints from this survey. The predefined option creates a basic workout from your goal and intensity.
+                </p>
+            </aside>
+        </div>
+    }
+    else
+    {
+        var (plan, exercises) = _preview.Value;
+        var schedule = WorkoutGeneratorService.Schedule(plan.DaysPerWeek);
+
+        <section class="mt-6" aria-labelledby="preview-h">
+            <div class="card">
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <h2 id="preview-h">@plan.Name</h2>
+                    <span class="chip">@(_aiAdapted ? "AI-adjusted preview" : _aiGenerated ? "AI-generated preview" : "Predefined workout")</span>
+                </div>
+                <p class="mt-1 text-muted">
+                    @plan.DaysPerWeek training days a week for @plan.DurationWeeks weeks, aimed at @_profile!.Goal.ToLowerInvariant().
+                    @if (_profile.Intensity == Intensities.Beginner)
+                    {
+                        <text>Start light and focus on clean technique before adding weight.</text>
+                    }
+                </p>
+                @if (_aiAdapted)
+                {
+                    <p class="mt-3 rounded-lg bg-sunken p-3 text-sm">
+                        The AI adapted this unsaved preview. Review the exercises below; nothing is stored until you save the plan.
+                    </p>
+                }
+                else if (_aiGenerated)
+                {
+                    <p class="mt-3 rounded-lg bg-sunken p-3 text-sm">@_aiPlanSummary Nothing is stored until you save the plan.</p>
+                }
+                @if (State.Plan is not null && !_saved)
+                {
+                    <p class="mt-3 rounded-lg bg-sunken p-3 text-sm">Saving replaces your current plan and its workout check-offs. Your weigh-ins are kept.</p>
+                }
+            </div>
+
+            <FitnessAssessmentPanel Profile="_profile!" Plan="plan" Exercises="exercises" Notes="_form.TrainingNotes"
+                                    OnPlanAdapted="ApplyAiPlan" />
+
+            <div class="mt-4 grid gap-4 md:grid-cols-2">
+                @foreach (var day in exercises.GroupBy(e => e.DayNumber))
+                {
+                    <article class="card">
+                        <div class="flex items-baseline justify-between">
+                            <h3 class="text-2xl">@day.First().DayLabel</h3>
+                            <span class="text-sm text-muted">@(schedule[day.Key - 1])</span>
+                        </div>
+                        <ol class="mt-3 divide-y divide-line text-sm">
+                            @foreach (var e in day)
+                            {
+                                <li class="flex items-baseline justify-between gap-3 py-2">
+                                    <span>@e.Name</span>
+                                    <span class="shrink-0 text-muted">@(e.IsConditioning ? e.Reps : $"{e.Sets} × {e.Reps}")</span>
+                                </li>
+                            }
+                        </ol>
+                    </article>
+                }
+            </div>
+
+            @if (_error is not null)
+            {
+                <p class="mt-4 rounded-lg border border-bad p-3 text-sm text-bad" role="alert">@_error</p>
+            }
+            @if (_saved)
+            {
+                <div class="mt-4 rounded-lg border border-good p-4" role="status">
+                    <p class="font-semibold text-good">Plan saved.</p>
+                    <div class="mt-3 flex flex-wrap gap-3">
+                        <a href="/" class="btn btn-primary">Continue to dashboard</a>
+                        <a href="workouts" class="btn btn-primary">Open workouts</a>
+                        <a href="nutrition" class="btn btn-ghost">See nutrition targets</a>
+                    </div>
+                </div>
+            }
+            else
+            {
+                <div class="mt-4 flex flex-wrap gap-3">
+                    <button type="button" class="btn btn-primary" disabled="@(_saving || State.Status is not (LoadStatus.Ready or LoadStatus.Demo))" @onclick="RequestSave">@(_saving ? "Saving…" : _aiAdapted ? "Save adjusted plan" : _aiGenerated ? "Save AI workout" : "Save plan")</button>
+                    <button type="button" class="btn btn-ghost" disabled="@_saving" @onclick="Regenerate">Use another predefined variation</button>
+                    <button type="button" class="btn btn-ghost" disabled="@_saving" @onclick="Back">Edit answers</button>
+                </div>
+            }
+        </section>
+    }
+}
+
+@* Confirm replacing an existing plan (D2). Still calls the same Save → State.SavePlanAsync. *@
+<ConfirmDialog IsOpen="_confirmSave"
+               IsOpenChanged="v => _confirmSave = v"
+               Title="Replace your current plan?"
+               Message="Saving replaces your current plan and its workout check-offs. Your weigh-ins are kept."
+               ConfirmLabel="Save plan"
+               OnConfirm="SaveFromConfirm" />
+
+@code {
+    private sealed class PlanForm
+    {
+        public string Goal { get; set; } = Goals.MuscleGain;
+        public double? Weight { get; set; }
+        public double? Target { get; set; }
+        public double? Height { get; set; } = 170;
+        public int? Age { get; set; } = 25;
+        public string Sex { get; set; } = Sexes.Other;
+        public string Intensity { get; set; } = Intensities.Beginner;
+        public int Weeks { get; set; } = 8;
+        public string TrainingNotes { get; set; } = "";
+    }
+
+    private readonly PlanForm _form = new();
+    private (WorkoutPlan Plan, List<WorkoutExercise> Exercises)? _preview;
+    private UserGoalProfile? _profile;
+    private CancellationTokenSource? _generationCancellation;
+    private string? _aiPlanSummary;
+    private int _variant;
+    private string? _error;
+    private bool _saving, _saved, _isGeneratingAi;
+    private bool _aiAdapted, _aiGenerated;
+    private bool _confirmSave;
+    private NutritionRecommendation? LiveNutrition
+    {
+        get
+        {
+            if (_form.Weight is not double weight || weight < 30 || weight > 300
+                || _form.Height is not double height || height < 120 || height > 230
+                || _form.Age is not int age || age < 14 || age > 90
+                || _form.Target is double target && (target < 30 || target > 300))
+                return null;
+            return NutritionCalc.Calculate(new UserGoalProfile
+            {
+                Goal = _form.Goal,
+                CurrentWeightKg = weight,
+                TargetWeightKg = _form.Target,
+                HeightCm = height,
+                Age = age,
+                Sex = _form.Sex,
+                Intensity = _form.Intensity,
+                DurationWeeks = _form.Weeks
+            });
+        }
+    }
+
+    private static int DaysPerWeek(string goal, string intensity) =>
+        intensity == Intensities.Beginner ? 3
+        : intensity == Intensities.Intermediate ? 4
+        : goal is Goals.WeightLoss or Goals.Endurance ? 6
+        : 5;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await base.OnInitializedAsync();
+        if (State.Profile is { } p)
+        {
+            _form.Goal = p.Goal;
+            _form.Weight = State.CurrentWeight ?? p.CurrentWeightKg;
+            _form.Target = p.TargetWeightKg;
+            _form.Height = p.HeightCm;
+            _form.Age = p.Age;
+            _form.Sex = p.Sex;
+            _form.Intensity = p.Intensity;
+            _form.Weeks = p.DurationWeeks;
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        var saved = await PageMemory.LoadAsync<PlanPageMemory>("plan");
+        if (saved is not null)
+        {
+            _form.Goal = saved.Goal;
+            _form.Weight = saved.Weight;
+            _form.Target = saved.Target;
+            _form.Height = saved.Height;
+            _form.Age = saved.Age;
+            _form.Sex = saved.Sex;
+            _form.Intensity = saved.Intensity;
+            _form.Weeks = saved.Weeks;
+            _form.TrainingNotes = saved.TrainingNotes;
+            StateHasChanged();
+        }
+    }
+
+    private Task PersistFormAsync() => PageMemory.SaveAsync("plan", new PlanPageMemory(
+        _form.Goal,
+        _form.Weight,
+        _form.Target,
+        _form.Height,
+        _form.Age,
+        _form.Sex,
+        _form.Intensity,
+        _form.Weeks,
+        _form.TrainingNotes));
+
+    private async Task SetGoalAsync(string goal)
+    {
+        _form.Goal = goal;
+        await PersistFormAsync();
+    }
+
+    private async Task SetIntensityAsync(string intensity)
+    {
+        _form.Intensity = intensity;
+        await PersistFormAsync();
+    }
+
+    private async Task SetWeeksAsync(int weeks)
+    {
+        _form.Weeks = weeks;
+        await PersistFormAsync();
+    }
+
+    private string? Validate()
+    {
+        if (_form.Weight is not double w || w < 30 || w > 300) return "Enter your current weight between 30 and 300 kg.";
+        if (_form.Target is double t && (t < 30 || t > 300)) return "Target weight must be between 30 and 300 kg.";
+        if (_form.Height is not double h || h < 120 || h > 230) return "Enter your height between 120 and 230 cm.";
+        if (_form.Age is not int a || a < 14 || a > 90) return "Enter an age between 14 and 90.";
+        return null;
+    }
+
+    private async Task GeneratePreviewAsync(bool useAi)
+    {
+        if (_isGeneratingAi) return;
+        _error = Validate();
+        if (_error is not null) return;
+        if (useAi && !AiConfig.IsConfigured)
+        {
+            _error = "Configure an AI provider in Settings before generating an AI workout.";
+            return;
+        }
+        await PersistFormAsync();
+
+        var profile = new UserGoalProfile
+        {
+            Id = State.Profile?.Id ?? Guid.NewGuid(),
+            CreatedAt = State.Profile?.CreatedAt ?? DateTime.UtcNow,
+            Goal = _form.Goal,
+            CurrentWeightKg = _form.Weight!.Value,
+            TargetWeightKg = _form.Target,
+            HeightCm = _form.Height!.Value,
+            Age = _form.Age!.Value,
+            Sex = _form.Sex,
+            Intensity = _form.Intensity,
+            DurationWeeks = _form.Weeks
+        };
+        _profile = profile;
+        _variant = 0;
+        _saved = false;
+        _aiAdapted = false;
+        _aiGenerated = false;
+        _aiPlanSummary = null;
+        if (!useAi)
+        {
+            _preview = Generator.Generate(profile, _variant);
+            return;
+        }
+
+        _preview = null;
+        _isGeneratingAi = true;
+        var cancellation = new CancellationTokenSource();
+        _generationCancellation = cancellation;
+        try
+        {
+            await InvokeAsync(StateHasChanged);
+            await Task.Yield();
+            var generated = await AiWorkoutGenerator.GenerateAsync(profile, _form.TrainingNotes, cancellation.Token);
+            _preview = (generated.Plan, generated.Exercises);
+            _aiPlanSummary = generated.Summary;
+            _aiGenerated = true;
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+        {
+            _error = "AI workout generation was canceled. No workout was created.";
+        }
+        catch (Exception ex)
+        {
+            _error = $"AI workout generation failed: {ex.Message}";
+        }
+        finally
+        {
+            _isGeneratingAi = false;
+            if (ReferenceEquals(_generationCancellation, cancellation))
+                _generationCancellation = null;
+            cancellation.Dispose();
+        }
+    }
+
+    private void Regenerate()
+    {
+        _variant++;
+        _aiAdapted = false;
+        _aiGenerated = false;
+        _aiPlanSummary = null;
+        _preview = Generator.Generate(_profile!, _variant);
+    }
+
+    private void ApplyAiPlan(List<WorkoutExercise> adaptedExercises)
+    {
+        if (_preview is not { } preview) return;
+        _preview = (preview.Plan, adaptedExercises);
+        _aiAdapted = true;
+    }
+
+    private void Back()
+    {
+        _preview = null;
+        _error = null;
+    }
+
+    private void CancelAiGeneration() => _generationCancellation?.Cancel();
+
+    public override void Dispose()
+    {
+        _generationCancellation?.Cancel();
+        base.Dispose();
+    }
+
+    // Behavior-preserving addition: confirm replacing an existing plan before calling Save.
+    private async Task RequestSave()
+    {
+        if (_saving) return;
+        if (State.Plan is not null && !_saved)
+        {
+            _confirmSave = true;
+            return;
+        }
+        await Save();
+    }
+
+    private async Task SaveFromConfirm()
+    {
+        _confirmSave = false;
+        await Save();
+    }
+
+    private async Task Save()
+    {
+        _saving = true;
+        _error = null;
+        var (plan, exercises) = _preview!.Value;
+        _error = await State.SavePlanAsync(_profile!, plan, exercises);
+        _saved = _error is null;
+        _saving = false;
+    }
+}
