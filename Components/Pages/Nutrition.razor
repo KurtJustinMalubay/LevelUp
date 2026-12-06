@@ -1,0 +1,250 @@
+@page "/nutrition"
+@inherits AppPageBase
+@inject NutritionService NutritionCalc
+@inject StreamingAiService Ai
+@inject ToastService Toasts
+@inject PageMemoryService PageMemory
+@implements IDisposable
+
+<PageTitle>Nutrition – Level Up</PageTitle>
+
+<StatusBanner Status="State.Status" Error="State.Error" OnRetry="State.ReloadAsync"
+              IsEmpty="@(State.Profile is null)"
+              EmptyTitle="No targets yet"
+              EmptyText="Create a plan and we'll calculate your calories, macros and water intake."
+              ActionHref="plan" ActionLabel="Create my plan">
+    @{
+        var n = NutritionCalc.Calculate(State.Profile!);
+        var todayWater = State.HydrationForDate(DateTime.Today);
+        var waterTarget = Math.Max(1, (int)Math.Round(n.WaterLiters * 1000));
+        var hydrationPercent = Math.Clamp((int)Math.Round(100.0 * todayWater / waterTarget), 0, 100);
+        var macros = new[]
+        {
+            (Label: "Protein", Grams: n.ProteinG, Percent: n.ProteinPct, Color: "var(--c-protein)", Hint: "Builds and protects muscle. Spread it across 3–5 meals."),
+            (Label: "Carbohydrates", Grams: n.CarbsG, Percent: n.CarbsPct, Color: "var(--c-carbs)", Hint: "Fuels training. Eat more around workouts."),
+            (Label: "Healthy fats", Grams: n.FatG, Percent: n.FatPct, Color: "var(--c-fat)", Hint: "Supports hormones and recovery. Favour nuts, olive oil, and fish.")
+        };
+    }
+
+    <PageHeader Eyebrow="Fuel & recovery" Title="Nutrition" Description="@n.Focus">
+        <Actions><span class="chip chip-accent">Daily targets · estimates</span></Actions>
+    </PageHeader>
+
+    <section class="mt-6 grid gap-4 lg:grid-cols-[15rem_1fr]" aria-label="Calories and macronutrients">
+        <article class="card flex flex-col items-center justify-center">
+            <p class="text-xs font-semibold uppercase tracking-wider text-muted">Daily energy target</p>
+            <svg viewBox="0 0 120 120" class="mt-3 h-44 w-44" role="img"
+                 aria-label="@n.TargetCalories calories; protein @n.ProteinPct percent, carbohydrates @n.CarbsPct percent, fat @n.FatPct percent">
+                <circle cx="60" cy="60" r="44" fill="none" stroke="var(--c-line)" stroke-width="9" />
+                <g transform="rotate(-90 60 60)" fill="none" stroke-width="9">
+                    <circle cx="60" cy="60" r="44" stroke="var(--c-protein)" stroke-dasharray="@MacroDash(n.ProteinPct)" stroke-dashoffset="0" />
+                    <circle cx="60" cy="60" r="44" stroke="var(--c-carbs)" stroke-dasharray="@MacroDash(n.CarbsPct)" stroke-dashoffset="@MacroOffset(n.ProteinPct)" />
+                    <circle cx="60" cy="60" r="44" stroke="var(--c-fat)" stroke-dasharray="@MacroDash(n.FatPct)" stroke-dashoffset="@MacroOffset(n.ProteinPct + n.CarbsPct)" />
+                </g>
+                <text x="60" y="58" text-anchor="middle" fill="var(--c-ink)" font-size="17" font-weight="700">@n.TargetCalories</text>
+                <text x="60" y="75" text-anchor="middle" fill="var(--c-muted)" font-size="10">kcal / day</text>
+            </svg>
+            <p class="mt-2 text-center text-sm text-muted">@n.PaceNote</p>
+        </article>
+
+        <div class="grid gap-3 md:grid-cols-3">
+            @foreach (var macro in macros)
+            {
+                <article class="card">
+                    <div class="flex items-start justify-between gap-2">
+                        <div>
+                            <p class="text-sm font-semibold">@macro.Label</p>
+                            <p class="stat-num mt-2 text-3xl">@macro.Grams <span class="text-base">g</span></p>
+                        </div>
+                        <span class="chip">@macro.Percent%</span>
+                    </div>
+                    <div class="mt-4 h-2 overflow-hidden rounded-full bg-sunken">
+                        <div class="h-full rounded-full" style="width:@macro.Percent%;background-color:@macro.Color"></div>
+                    </div>
+                    <p class="mt-3 text-xs leading-5 text-muted">@macro.Hint</p>
+                </article>
+            }
+            <div class="card md:col-span-3">
+                <div class="grid gap-3 sm:grid-cols-3">
+                    <div><p class="text-xs font-semibold uppercase tracking-wide text-muted">Maintenance</p><p class="stat-num mt-2 text-3xl">@n.Maintenance</p></div>
+                    <div><p class="text-xs font-semibold uppercase tracking-wide text-muted">Target adjustment</p><p class="stat-num mt-2 text-3xl">@n.Adjustment</p></div>
+                    <div><p class="text-xs font-semibold uppercase tracking-wide text-muted">Hydration target</p><p class="stat-num mt-2 text-3xl">@n.WaterLiters.ToString("0.0") <span class="text-base">L</span></p></div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section class="card mt-4" aria-labelledby="hydration-h">
+        <div class="flex flex-wrap items-start justify-between gap-4">
+            <div>
+                <p class="text-xs font-semibold uppercase tracking-wider text-good">Daily habit</p>
+                <h2 id="hydration-h" class="mt-1">Hydration</h2>
+                <p class="mt-1 text-sm text-muted">Logged today: <strong class="text-ink tabular-nums">@todayWater ml</strong> of @waterTarget ml</p>
+            </div>
+            <div class="flex gap-2">
+                <button type="button" class="btn btn-ghost" disabled="@_waterSaving" @onclick="() => AddWaterAsync(250)">+250 ml</button>
+                <button type="button" class="btn btn-primary" disabled="@_waterSaving" @onclick="() => AddWaterAsync(500)">+500 ml</button>
+            </div>
+        </div>
+        <div class="mt-4 h-3 overflow-hidden rounded-full bg-sunken" role="progressbar"
+             aria-label="Today's water intake" aria-valuemin="0" aria-valuemax="@waterTarget"
+             aria-valuenow="@Math.Min(todayWater, waterTarget)">
+            <div class="h-full rounded-full bg-water transition-[width]" style="width:@hydrationPercent%"></div>
+        </div>
+        <div class="mt-3 grid grid-cols-6 gap-2 sm:grid-cols-10 lg:grid-cols-12" aria-hidden="true">
+            @for (var glass = 0; glass < Math.Min(12, Math.Max(1, (int)Math.Ceiling(waterTarget / 250.0))); glass++)
+            {
+                var full = todayWater >= (glass + 1) * 250;
+                <span class="h-7 rounded-lg border @(full ? "border-water bg-water/20" : "border-line bg-surface")"></span>
+            }
+        </div>
+        @if (State.HydrationError is not null)
+        {
+            <p class="mt-3 rounded-lg border border-warn p-3 text-sm" role="status">@State.HydrationError</p>
+        }
+    </section>
+
+    <section class="mt-8" aria-labelledby="meals-h">
+        <div class="flex flex-wrap items-end justify-between gap-3">
+            <div>
+                <p class="text-xs font-semibold uppercase tracking-wider text-accent">Daily blueprint</p>
+                <h2 id="meals-h" class="mt-1">Meal structure</h2>
+                <p class="mt-1 text-sm text-muted">Flexible ideas aligned to your goal. Adjust portions to fit your appetite and routine.</p>
+            </div>
+            @if (Ai.IsConfigured)
+            {
+                <button type="button" class="btn btn-ghost" disabled="@_mealLoading" @onclick="GenerateMealIdeasAsync">
+                    @(_mealLoading ? "Generating..." : "Get AI meal ideas")
+                </button>
+            }
+            else
+            {
+                <span class="chip">Smart Rule Engine · AI Offline</span>
+            }
+        </div>
+
+        @if (_mealIdeas is not null)
+        {
+            <article class="card mt-4 border-l-4 border-l-accent" aria-live="polite">
+                <h3 class="text-lg">Streamed AI meal ideas</h3>
+                <p class="mt-2 whitespace-pre-wrap text-sm leading-6">@_mealIdeas</p>
+            </article>
+        }
+        @if (_mealError is not null)
+        {
+            <p class="mt-3 text-sm text-warn" role="status">@_mealError</p>
+        }
+
+        <div class="mt-4 grid gap-3 md:grid-cols-2">
+            @foreach (var meal in n.Meals)
+            {
+                <article class="card">
+                    <div class="flex flex-wrap items-baseline justify-between gap-3">
+                        <h3 class="text-xl">@meal.Name</h3>
+                        <span class="chip">@meal.Calories kcal · @meal.ProteinG g protein</span>
+                    </div>
+                    <p class="mt-1 text-xs text-muted">@meal.Timing</p>
+                    <ul class="mt-3 space-y-2 text-sm">
+                        @foreach (var food in meal.Foods)
+                        {
+                            <li class="flex gap-2"><span class="text-accent">•</span><span>@food</span></li>
+                        }
+                    </ul>
+                </article>
+            }
+        </div>
+    </section>
+
+    <p class="mt-8 text-xs text-muted">
+        These estimates use the Mifflin-St Jeor equation and general sports-nutrition guidance, not medical advice.
+        Speak to a doctor or dietitian if you have a health condition, are pregnant, or are under 18.
+    </p>
+</StatusBanner>
+
+@code {
+    private const double MacroCircumference = 276.46;
+    private string? _mealIdeas;
+    private string? _mealError;
+    private CancellationTokenSource? _mealCancellation;
+    private bool _waterSaving;
+    private bool _mealLoading;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        var saved = await PageMemory.LoadAsync<NutritionPageMemory>("nutrition");
+        if (saved?.MealIdeas is null) return;
+        _mealIdeas = saved.MealIdeas;
+        StateHasChanged();
+    }
+
+    private static string MacroDash(int percent)
+    {
+        var segment = MacroCircumference * Math.Clamp(percent, 0, 100) / 100;
+        return $"{segment.ToString("0.##", CultureInfo.InvariantCulture)} {MacroCircumference.ToString("0.##", CultureInfo.InvariantCulture)}";
+    }
+
+    private static string MacroOffset(int startPercent) =>
+        (-MacroCircumference * Math.Clamp(startPercent, 0, 100) / 100).ToString("0.##", CultureInfo.InvariantCulture);
+
+    private async Task AddWaterAsync(int amountMl)
+    {
+        _waterSaving = true;
+        var error = await State.AddHydrationAsync(amountMl);
+        Toasts.Show(error ?? $"{amountMl} ml logged.", error is null ? ToastKind.Success : ToastKind.Error);
+        _waterSaving = false;
+    }
+
+    private async Task GenerateMealIdeasAsync()
+    {
+        _mealLoading = true;
+        _mealError = null;
+        _mealIdeas = null;
+        using var cancellation = new CancellationTokenSource();
+        _mealCancellation = cancellation;
+        var profile = State.Profile!;
+        var nutrition = NutritionCalc.Calculate(profile);
+        var prompt = $"Give five practical meal ideas for {profile.Goal}. Targets: {nutrition.TargetCalories} kcal, " +
+            $"{nutrition.ProteinG} g protein, {nutrition.CarbsG} g carbs, and {nutrition.FatG} g fat. " +
+            "Use common affordable foods, keep the answer concise, and do not give medical advice.";
+        var output = new System.Text.StringBuilder();
+        try
+        {
+            await Ai.StreamChatAsync(
+                [new AiChatMessage("system", "Suggest flexible, balanced meal ideas. Do not prescribe medical diets."),
+                 new AiChatMessage("user", prompt)],
+                chunk =>
+                {
+                    output.Append(chunk);
+                    _mealIdeas = output.ToString();
+                    return InvokeAsync(StateHasChanged);
+                },
+                cancellation.Token);
+            if (output.Length == 0)
+                _mealError = "The AI provider returned no meal ideas. Your deterministic meal blueprint remains available.";
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException or TaskCanceledException)
+        {
+            _mealError = $"AI meal ideas are unavailable right now. Your deterministic meal blueprint remains available. {ex.Message}";
+        }
+        finally
+        {
+            if (ReferenceEquals(_mealCancellation, cancellation))
+            {
+                _mealCancellation = null;
+                _mealLoading = false;
+            }
+        }
+        if (_mealIdeas is not null)
+            await PageMemory.SaveAsync("nutrition", new NutritionPageMemory(_mealIdeas));
+    }
+
+    public override void Dispose()
+    {
+        _mealCancellation?.Cancel();
+        base.Dispose();
+    }
+}

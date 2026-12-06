@@ -1,0 +1,281 @@
+@page "/progress"
+@inherits AppPageBase
+@inject ToastService Toasts
+@inject PageMemoryService PageMemory
+
+<PageTitle>Progress – Level Up</PageTitle>
+
+<StatusBanner Status="State.Status" Error="State.Error" OnRetry="State.ReloadAsync"
+              IsEmpty="@(State.Plan is null || State.Profile is null)"
+              EmptyTitle="Nothing to track yet"
+              EmptyText="Create a plan first, then check off workouts and log your weight here."
+              ActionHref="plan" ActionLabel="Create my plan">
+    @{
+        var plan = State.Plan!;
+        var week = State.CurrentWeek;
+        var target = State.Profile!.TargetWeightKg;
+        var goalPct = State.GoalProgressPercent;
+        var weights = State.WeightLogs.ToList();
+        var consistencyWeeks = Enumerable.Range(Math.Max(1, week - 11), Math.Min(12, week)).Reverse().ToList();
+        var progressDesc = (State.PlanEnded ? "Your plan has finished." : $"Week {week} of {plan.DurationWeeks}") + ", " + ((plan.DurationWeeks - week) > 0 && !State.PlanEnded ? $"{plan.DurationWeeks - week} weeks to go." : "final stretch.");
+    }
+
+    <PageHeader Title="Progress" Description="@progressDesc" />
+
+    <section class="mt-6 grid grid-cols-3 gap-3" aria-label="Summary">
+        <div class="card !p-4"><p class="stat-num">@State.Streak</p><p class="mt-1 text-sm text-muted">day streak</p></div>
+        <div class="card !p-4"><p class="stat-num">@State.AdherencePercent%</p><p class="mt-1 text-sm text-muted">adherence</p></div>
+        <div class="card !p-4"><p class="stat-num">@State.SessionsDoneInWeek(week)/@State.DayNumbers.Count</p><p class="mt-1 text-sm text-muted">sessions this week</p></div>
+    </section>
+
+    @if (goalPct is double milestone)
+    {
+        <section class="card mt-4 border-l-4 @(milestone >= 100 ? "border-l-good" : "border-l-accent")" aria-live="polite">
+            <p class="text-xs font-semibold uppercase tracking-wider text-accent">Your goal journey</p>
+            <h2 class="mt-1">@(milestone >= 100 ? "Target reached" : milestone >= 50 ? "Past the halfway mark" : "Building momentum")</h2>
+            <p class="mt-2 text-sm text-muted">
+                @Kg(State.StartWeight) start → @Kg(State.CurrentWeight) now → @Kg(target) target.
+                @if (State.CurrentWeight is double current && target is double goal)
+                {
+                    <span>@(Math.Abs(goal - current).ToString("0.#")) kg @(goal > current ? "to gain" : goal < current ? "to go" : "at target").</span>
+                }
+            </p>
+        </section>
+    }
+
+    <section class="card mt-4" aria-labelledby="weight-h">
+        <h2 id="weight-h">Body weight</h2>
+        <dl class="mt-4 grid grid-cols-3 gap-3 text-center">
+            <div><dt class="text-sm text-muted">Start</dt><dd class="stat-num mt-1">@Kg(State.StartWeight)</dd></div>
+            <div><dt class="text-sm text-muted">Now</dt><dd class="stat-num mt-1">@Kg(State.CurrentWeight)</dd></div>
+            <div><dt class="text-sm text-muted">Target</dt><dd class="stat-num mt-1">@Kg(target)</dd></div>
+        </dl>
+
+        @if (goalPct is double pct)
+        {
+            <div class="mt-5">
+                <div class="mb-1 flex justify-between text-sm"><span>Progress to target</span><span class="font-semibold">@pct.ToString("0")%</span></div>
+                <div class="h-3 overflow-hidden rounded-full bg-sunken" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="@((int)pct)">
+                    <div class="h-full rounded-full bg-accent" style="width:@(pct.ToString("0.#", CultureInfo.InvariantCulture))%"></div>
+                </div>
+            </div>
+        }
+        else
+        {
+            <p class="hint mt-4">Add a target weight when you create a plan to see progress toward it.</p>
+        }
+
+        @if (weights.Count >= 2)
+        {
+            <div class="mt-5 flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
+                <span>Weight trend</span>
+                @if (target is double chartTarget)
+                {
+                    <span class="inline-flex items-center gap-2"><span class="inline-block w-5 border-t border-dashed border-warn"></span>Target @Kg(chartTarget)</span>
+                }
+            </div>
+            <svg viewBox="0 0 300 80" preserveAspectRatio="none" class="h-28 w-full" role="img" aria-label="Weight trend with target reference line">
+                <g stroke="var(--c-line)" stroke-width="1">
+                    <line x1="0" y1="20" x2="300" y2="20" />
+                    <line x1="0" y1="45" x2="300" y2="45" />
+                    <line x1="0" y1="70" x2="300" y2="70" />
+                </g>
+                @if (target is double chartGoal)
+                {
+                    <line x1="0" y1="@TargetY(weights, chartGoal)" x2="300" y2="@TargetY(weights, chartGoal)"
+                          stroke="var(--c-warn)" stroke-width="1.5" stroke-dasharray="5 4" vector-effect="non-scaling-stroke" />
+                }
+                <polygon fill="var(--c-accent)" fill-opacity="0.08" points="@AreaPoints(weights, target)" />
+                <polyline fill="none" stroke="var(--c-accent)" stroke-width="2.5" stroke-linejoin="round" vector-effect="non-scaling-stroke" points="@Points(weights, target)" />
+            </svg>
+        }
+    </section>
+
+    <section class="card mt-4" aria-labelledby="consistency-h">
+        <div class="flex flex-wrap items-end justify-between gap-2">
+            <div><p class="text-xs font-semibold uppercase tracking-wider text-good">Training rhythm</p><h2 id="consistency-h" class="mt-1">Consistency</h2></div>
+            <p class="text-sm text-muted">Sessions completed per week</p>
+        </div>
+        <div class="mt-4 grid grid-cols-3 gap-2 sm:grid-cols-6 lg:grid-cols-12" role="list" aria-label="Weekly workout consistency">
+            @foreach (var w in consistencyWeeks)
+            {
+                var sessions = State.SessionsDoneInWeek(w);
+                var totalSessions = State.DayNumbers.Count;
+                var color = sessions == 0 ? "bg-sunken" : totalSessions > 0 && sessions >= totalSessions ? "bg-good" : "bg-accent";
+                <div role="listitem" title="Week @w: @sessions of @totalSessions sessions" class="rounded-xl border border-line p-2 text-center">
+                    <span class="mx-auto block h-3 w-3 rounded-sm @color"></span>
+                    <span class="mt-2 block text-xs text-muted">W@(w)</span>
+                    <span class="stat-num mt-1 block text-sm">@sessions/@totalSessions</span>
+                </div>
+            }
+        </div>
+        <div class="mt-3 flex flex-wrap gap-4 text-xs text-muted" aria-hidden="true">
+            <span class="inline-flex items-center gap-2"><span class="h-3 w-3 rounded-sm bg-sunken"></span>No sessions</span>
+            <span class="inline-flex items-center gap-2"><span class="h-3 w-3 rounded-sm bg-accent"></span>In progress</span>
+            <span class="inline-flex items-center gap-2"><span class="h-3 w-3 rounded-sm bg-good"></span>All sessions</span>
+        </div>
+    </section>
+
+    <section class="card mt-4" aria-labelledby="log-h">
+        <h2 id="log-h">Log a weigh-in</h2>
+        <div class="mt-4 grid gap-3 sm:grid-cols-2 sm:items-end lg:grid-cols-[10rem_8rem_minmax(0,1fr)_auto]">
+            <div>
+                <label class="label" for="w-date">Date</label>
+                <input id="w-date" type="date" class="field" @bind="_date" @bind:format="yyyy-MM-dd" @bind:after="PersistDraftAsync" max="@DateTime.Today.ToString("yyyy-MM-dd")" />
+            </div>
+            <div>
+                <label class="label" for="w-kg">Weight (kg)</label>
+                <input id="w-kg" type="number" step="0.1" min="30" max="300" class="field" @bind="_kg" @bind:after="PersistDraftAsync" />
+            </div>
+            <div>
+                <label class="label" for="w-note">Note (optional)</label>
+                <input id="w-note" type="text" maxlength="120" class="field" @bind="_note" @bind:after="PersistDraftAsync" placeholder="Morning, after fasting" />
+            </div>
+            <button type="button" class="btn btn-primary" disabled="@_saving" @onclick="SaveWeight">Save weigh-in</button>
+        </div>
+        @if (weights.Count > 0)
+        {
+            <div class="mt-5 overflow-x-auto">
+                <table class="w-full text-left text-sm">
+                    <caption class="sr-only">Weigh-in history</caption>
+                    <thead class="text-muted"><tr><th class="py-2 font-medium">Date</th><th class="py-2 font-medium">Weight</th><th class="py-2 font-medium">Note</th><th class="py-2"></th></tr></thead>
+                    <tbody>
+                        @foreach (var log in Enumerable.Reverse(weights))
+                        {
+                            <tr class="border-t border-line">
+                                <td class="py-2">@log.LoggedAt.ToLocalTime().ToString("d MMM yyyy")</td>
+                                <td class="py-2 font-semibold">@(log.WeightKg?.ToString("0.#")) kg</td>
+                                <td class="py-2 text-muted">@log.Note</td>
+                                <td class="py-2 text-right"><button type="button" class="btn btn-danger !px-2 !py-1" @onclick="() => RequestRemove(log)" aria-label="Delete weigh-in from @log.LoggedAt.ToLocalTime().ToString("d MMM yyyy")">Delete</button></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </section>
+
+    <section class="card mt-4" aria-labelledby="hist-h">
+        <h2 id="hist-h">Workout history</h2>
+        <div class="mt-4 overflow-x-auto">
+            <table class="w-full text-left text-sm">
+                <caption class="sr-only">Completion by week</caption>
+                <thead class="text-muted"><tr><th class="py-2 font-medium">Week</th><th class="py-2 font-medium">Sessions</th><th class="py-2 font-medium">Exercises</th><th class="w-1/3 py-2 font-medium">Completion</th></tr></thead>
+                <tbody>
+                    @for (var w = week; w >= 1; w--)
+                    {
+                        var done = State.ExercisesDoneInWeek(w);
+                        var total = State.WeeklyExerciseCount;
+                        var completionPercent = total == 0 ? 0 : (int)Math.Round(100.0 * done / total);
+                        <tr class="border-t border-line">
+                            <td class="py-2 font-semibold">Week @w</td>
+                            <td class="py-2">@State.SessionsDoneInWeek(w)/@State.DayNumbers.Count</td>
+                            <td class="py-2">@done/@total</td>
+                            <td class="py-2">
+                                <div class="h-2 overflow-hidden rounded-full bg-sunken"><div class="h-full rounded-full bg-good" style="width:@(completionPercent)%"></div></div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </section>
+</StatusBanner>
+
+@* Confirm before deleting a weigh-in (D2). Still calls the same State.DeleteLogAsync. *@
+<ConfirmDialog IsOpen="_pendingDelete is not null"
+               IsOpenChanged="v => { if (!v) _pendingDelete = null; }"
+               Title="Delete this weigh-in?"
+               Message="This removes the logged weight from your history. This can't be undone."
+               ConfirmLabel="Delete weigh-in"
+               Danger="true"
+               OnConfirm="ConfirmRemove" />
+
+@code {
+    private DateTime _date = DateTime.Today;
+    private double? _kg;
+    private string? _note;
+    private bool _saving;
+    private ProgressLog? _pendingDelete;
+
+    private static string Kg(double? v) => v is double d ? $"{d:0.#} kg" : "–";
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        var saved = await PageMemory.LoadAsync<ProgressPageMemory>("progress");
+        if (saved is null) return;
+        _date = saved.Date;
+        _kg = saved.Weight;
+        _note = saved.Note;
+        StateHasChanged();
+    }
+
+    private Task PersistDraftAsync() =>
+        PageMemory.SaveAsync("progress", new ProgressPageMemory(_date, _kg, _note));
+
+    private static (double Min, double Range) ChartScale(List<ProgressLog> logs, double? target)
+    {
+        var values = logs.Select(l => l.WeightKg ?? 0).ToList();
+        if (target is double value) values.Add(value);
+        var min = values.Min();
+        var range = Math.Max(values.Max() - min, 0.1);
+        return (min, range);
+    }
+
+    private static double PlotY(List<ProgressLog> logs, double? target, double value)
+    {
+        var scale = ChartScale(logs, target);
+        return 70 - (value - scale.Min) / scale.Range * 60;
+    }
+
+    private static string Points(List<ProgressLog> logs, double? target)
+    {
+        var values = logs.Select(l => l.WeightKg ?? 0).ToList();
+        return string.Join(" ", values.Select((v, i) =>
+        {
+            var x = 300.0 * i / (values.Count - 1);
+            var y = PlotY(logs, target, v);
+            return $"{x.ToString("0.#", CultureInfo.InvariantCulture)},{y.ToString("0.#", CultureInfo.InvariantCulture)}";
+        }));
+    }
+
+    private static string AreaPoints(List<ProgressLog> logs, double? target) => $"0,75 {Points(logs, target)} 300,75";
+
+    private static string TargetY(List<ProgressLog> logs, double target) =>
+        PlotY(logs, target, target).ToString("0.#", CultureInfo.InvariantCulture);
+
+    private async Task SaveWeight()
+    {
+        if (_kg is not double kg || kg < 30 || kg > 300)
+        {
+            Toasts.Show("Enter a weight between 30 and 300 kg.", ToastKind.Error);
+            return;
+        }
+        _saving = true;
+        var error = await State.AddWeightAsync(_date, kg, _note);
+        _saving = false;
+        Toasts.Show(error ?? "Weigh-in saved.", error is null ? ToastKind.Success : ToastKind.Error);
+        if (error is null)
+        {
+            _kg = null;
+            _note = null;
+            await PersistDraftAsync();
+        }
+    }
+
+    private void RequestRemove(ProgressLog log) => _pendingDelete = log;
+
+    private async Task ConfirmRemove()
+    {
+        if (_pendingDelete is not { } log) return;
+        _pendingDelete = null;
+        await Remove(log);
+    }
+
+    private async Task Remove(ProgressLog log)
+    {
+        var error = await State.DeleteLogAsync(log);
+        Toasts.Show(error ?? "Weigh-in deleted.", error is null ? ToastKind.Success : ToastKind.Error);
+    }
+}
