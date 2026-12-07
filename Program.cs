@@ -60,6 +60,7 @@ if (!app.Environment.IsDevelopment())
 app.UseAntiforgery();
 
 app.MapGet("/healthz", () => Results.Ok("Healthy"));
+app.UseStaticFiles();
 app.MapStaticAssets();
 app.MapRazorComponents<App>().AddInteractiveServerRenderMode();
 
