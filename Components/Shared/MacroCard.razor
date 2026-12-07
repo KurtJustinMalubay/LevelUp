@@ -1,0 +1,22 @@
+<div class="card">
+    <div class="flex items-baseline justify-between">
+        <h3 class="text-xl">@Label</h3>
+        <span class="text-sm text-muted">@Percent% of calories</span>
+    </div>
+    <p class="mt-2"><span class="stat-num">@Grams</span> <span class="text-muted">g per day</span></p>
+    <div class="mt-3 h-2 overflow-hidden rounded-full bg-sunken" role="img" aria-label="@Label is @Percent percent of daily calories">
+        <div class="h-full rounded-full @BarClass" style="width:@(Percent)%"></div>
+    </div>
+    @if (!string.IsNullOrEmpty(Hint))
+    {
+        <p class="hint">@Hint</p>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    [Parameter] public int Grams { get; set; }
+    [Parameter] public int Percent { get; set; }
+    [Parameter] public string BarClass { get; set; } = "bg-accent";
+    [Parameter] public string? Hint { get; set; }
+}
