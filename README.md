@@ -2,6 +2,8 @@
 
 A .NET 10 Blazor Web App that builds a gym plan around your goal, tracks your workouts and weight, and sets daily calorie, macro and water targets. Data is stored in Supabase (PostgreSQL) when configured; without credentials, the app runs in demo mode with in-memory data.
 
+For local setup, Supabase configuration, and Render deployment, see [HOW_TO_RUN.md](HOW_TO_RUN.md).
+
 ## Features
 
 - **Accounts and onboarding**: Supabase email/password sign-up and sign-in, protected session restore, sign-out, and account-scoped data. New accounts start with the guided fitness assessment. Without Supabase, a clearly labeled local demo is available.

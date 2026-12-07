@@ -57,6 +57,20 @@ You can configure the provider, URL, model, and key from **Settings** in the app
 
 The **Coach** page streams normal questions only when a provider is configured. `/help` and `/plan [goal]` are handled locally; `/plan` prepares a deterministic plan draft, which is not saved until you choose to save it. Requests retain a bounded recent conversation and compact plan context to reduce token use.
 
+## 5. Deploy to Render
+
+1. Push the repository to GitHub and create a **Web Service** on Render connected to it. Render detects the root `Dockerfile`; leave the Dockerfile path as `./Dockerfile`.
+2. Set the health check path to `/healthz`. The container listens on port `10000`.
+3. In the service's **Environment** settings, add:
+   - `ASPNETCORE_ENVIRONMENT` = `Production`
+   - `Supabase__Url` = your Supabase project URL
+   - `Supabase__Key` = your Supabase publishable (or legacy anon) key
+4. Run `schema.sql` in the Supabase SQL Editor if you have not already, then set the deployed app's URL as the Supabase Auth **Site URL** and add it to **Redirect URLs**.
+
+The app's records live in Supabase, but ASP.NET Core Data Protection keys do not. To preserve encrypted AI settings across deploys and restarts, attach a persistent disk to the Render service at `/var/data` and set `DataProtection__KeyRingPath` to `/var/data/keys`. Render persistent disks require a paid service plan. Without persistent storage, the app can still run, but replacing the key ring makes previously saved encrypted AI keys unreadable; users will need to save those keys again. Keep the disk private and do not back it up to source control.
+
+Optionally set `AI__OpenAICompatible__ApiKey` in Render's environment for a server-wide default AI provider key. Users can also configure provider keys in the app; those are encrypted with the persistent Data Protection key ring.
+
 ## Troubleshooting
 
 | Message | Fix |
