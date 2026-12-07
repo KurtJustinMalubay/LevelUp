@@ -3,6 +3,7 @@ using LevelUp.Services;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.Extensions.FileProviders;
 using Supabase;
 using Supabase.Extensions.DependencyInjection;
 
@@ -60,7 +61,12 @@ if (!app.Environment.IsDevelopment())
 app.UseAntiforgery();
 
 app.MapGet("/healthz", () => Results.Ok("Healthy"));
-app.UseStaticFiles();
+app.UseStaticFiles(new StaticFileOptions
+{
+    FileProvider = new PhysicalFileProvider(
+        Path.Combine(AppContext.BaseDirectory, "wwwroot", "_framework")),
+    RequestPath = "/_framework"
+});
 app.MapStaticAssets();
 app.MapRazorComponents<App>().AddInteractiveServerRenderMode();
 
