@@ -1,0 +1,51 @@
+<div class="grid grid-cols-7 gap-1 sm:gap-2" role="group" aria-label="Workout week calendar">
+    @for (var offset = 0; offset < 7; offset++)
+    {
+        var date = WeekStart.Date.AddDays(offset);
+        var dayNumber = GetDayNumber(date);
+        var isToday = date.Date == DateTime.Today;
+        var isSelected = SelectedDate?.Date == date.Date;
+        var isComplete = dayNumber is int day && CompletedDays.Contains(day);
+        var label = dayNumber is int labelDay && DayLabels.TryGetValue(labelDay, out var dayLabel)
+            ? dayLabel
+            : null;
+
+        <button type="button"
+                class="min-h-20 min-w-0 cursor-pointer rounded-xl border p-1.5 text-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:p-2 @(isSelected ? "border-accent bg-accent/10" : isToday ? "border-accent/50 bg-accent/5" : "border-line bg-surface hover:bg-sunken")"
+                aria-label="@AccessibleDayLabel(date, dayNumber, label, isComplete)"
+                aria-pressed="@(isSelected ? "true" : "false")"
+                aria-current="@(isToday ? "date" : null)"
+                @onclick="() => OnDaySelected.InvokeAsync(date)">
+            <span class="block text-[10px] font-semibold uppercase text-muted sm:text-xs">@date.ToString("ddd")</span>
+            <span class="mx-auto mt-1 grid h-7 w-7 place-items-center rounded-full text-sm font-bold tabular-nums @(isComplete ? "bg-good/10 text-good" : isToday ? "bg-accent text-white" : "text-ink")">
+                @date.Day
+            </span>
+            <span class="mt-1 block truncate text-[9px] font-semibold uppercase tracking-wide text-muted sm:hidden">
+                @(dayNumber is null ? "Rest" : isComplete ? "Done" : $"Day {dayNumber}")
+            </span>
+            <span class="mt-1 hidden truncate text-[10px] font-medium text-muted sm:block">
+                @(dayNumber is null ? "Rest day" : isComplete ? "Completed" : label ?? $"Day {dayNumber}")
+            </span>
+        </button>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public WorkoutPlan Plan { get; set; } = default!;
+    [Parameter] public DateTime WeekStart { get; set; } = DateTime.Today;
+    [Parameter] public DateTime? SelectedDate { get; set; }
+    [Parameter] public IReadOnlyDictionary<int, string> DayLabels { get; set; } = new Dictionary<int, string>();
+    [Parameter] public HashSet<int> CompletedDays { get; set; } = [];
+    [Parameter] public EventCallback<DateTime> OnDaySelected { get; set; }
+
+    private int? GetDayNumber(DateTime date)
+    {
+        var index = Array.IndexOf(WorkoutGeneratorService.Schedule(Plan.DaysPerWeek), date.DayOfWeek);
+        return index < 0 ? null : index + 1;
+    }
+
+    private static string AccessibleDayLabel(DateTime date, int? dayNumber, string? dayLabel, bool complete) =>
+        dayNumber is null
+            ? $"{date:dddd, MMMM d}, recovery day"
+            : $"{date:dddd, MMMM d}, {dayLabel ?? $"Day {dayNumber}"}{(complete ? ", completed" : ", workout scheduled")}";
+}

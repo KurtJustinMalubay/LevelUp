@@ -1,0 +1,301 @@
+@page "/"
+@inherits AppPageBase
+@inject NutritionService NutritionCalc
+@inject StreamingAiService Ai
+@inject PageMemoryService PageMemory
+@inject NavigationManager Navigation
+
+<PageTitle>Level Up</PageTitle>
+
+<StatusBanner Status="State.Status" Error="State.Error" OnRetry="State.ReloadAsync"
+              IsEmpty="@(State.Plan is null || State.Profile is null)"
+              EmptyTitle="Build your first plan"
+              EmptyText="Enter your goal, weight and how often you can train. Level Up creates a weekly split and your daily nutrition targets."
+              ActionHref="plan" ActionLabel="Create my plan">
+    @{
+        var plan = State.Plan!;
+        var week = State.CurrentWeek;
+        var today = TodayDay(plan);
+        var nutrition = NutritionCalc.Calculate(State.Profile!);
+        var change = State.CurrentWeight - State.StartWeight;
+        var weeklySessions = State.SessionsDoneInWeek(week);
+        var weeklyTarget = State.DayNumbers.Count;
+        var weeklyAdherence = weeklyTarget == 0 ? 0 : (int)Math.Round(100.0 * weeklySessions / weeklyTarget);
+        var todayWater = State.HydrationForDate(DateTime.Today);
+        var waterTarget = Math.Max(1, (int)Math.Round(nutrition.WaterLiters * 1000));
+        var hydrationPercent = Math.Clamp((int)Math.Round(100.0 * todayWater / waterTarget), 0, 100);
+    }
+
+    <PageHeader Eyebrow="@State.Profile!.Goal"
+                Title="@(State.PlanEnded ? "Plan complete" : $"Week {week} of {plan.DurationWeeks}")"
+                Description="@plan.Name">
+        <Actions><span class="chip chip-accent">@(State.PlanEnded ? "Cycle complete" : $"{weeklyAdherence}% this week")</span></Actions>
+    </PageHeader>
+    <div class="mt-5 flex gap-1" role="img" aria-label="Week @week of @plan.DurationWeeks">
+            @for (var w = 1; w <= plan.DurationWeeks; w++)
+            {
+                <span class="h-2 flex-1 rounded-full @(w < week || State.PlanEnded ? "bg-accent" : w == week ? "bg-accent/40" : "bg-line")"></span>
+            }
+    </div>
+
+    @* Getting-started activation checklist (D4): presentational only. *@
+    @{
+        var startedSession = State.SessionsDoneInWeek(week) > 0;
+        var loggedWeight = State.WeightLogs.Count() > 1;
+        var loggedWater = todayWater > 0;
+        var checklist = new (string Label, bool Done, string Href)[]
+        {
+            ("Create your plan", true, "plan"),
+            ("Finish your first session", startedSession, "workouts"),
+            ("Log a weigh-in", loggedWeight, "progress"),
+            ("Log hydration", loggedWater, "nutrition")
+        };
+        var showChecklist = !(startedSession && loggedWeight && loggedWater);
+    }
+    @if (showChecklist)
+    {
+        <section class="card mt-7" aria-labelledby="getting-started-h">
+            <h2 id="getting-started-h" class="text-xl">Getting started</h2>
+            <p class="mt-1 text-sm text-muted">A few quick steps to get the most from Level Up.</p>
+            <ul class="mt-4 grid gap-2 sm:grid-cols-2">
+                @foreach (var item in checklist)
+                {
+                    <li class="flex items-center gap-3 rounded-xl border border-line p-3 @(item.Done ? "bg-good/5" : "bg-surface")">
+                        <span class="grid h-6 w-6 shrink-0 place-items-center rounded-full border-2 @(item.Done ? "border-good bg-good text-white" : "border-line text-transparent")" aria-hidden="true">
+                            <Icon Name="check" Class="h-3.5 w-3.5" />
+                        </span>
+                        @if (item.Done)
+                        {
+                            <span class="flex-1 text-sm font-medium line-through text-muted">@item.Label</span>
+                        }
+                        else
+                        {
+                            <a href="@item.Href" class="flex-1 text-sm font-medium hover:underline">@item.Label</a>
+                        }
+                        <span class="sr-only">@(item.Done ? "(done)" : "(not done)")</span>
+                    </li>
+                }
+            </ul>
+        </section>
+    }
+
+    <section class="mt-7" aria-labelledby="today-h">
+        @if (today is int d)
+        {
+            var list = State.ExercisesForDay(d);
+            var done = State.DoneCount(d, week);
+            <div class="card border-l-4 border-l-accent !p-5 md:!p-7">
+                <div class="flex flex-wrap items-end justify-between gap-4">
+                    <div>
+                        <p class="text-sm font-semibold uppercase tracking-wider text-muted">Today's workout</p>
+                        <h2 id="today-h" class="mt-2 text-3xl">@State.DayLabel(d)</h2>
+                        <p class="mt-2 text-sm text-muted">@list.Count exercises · @done completed this week</p>
+                    </div>
+                    <a href="workouts?start=today" class="btn btn-primary">@(done == 0 ? "Start workout" : done == list.Count ? "Review workout" : "Continue workout")</a>
+                </div>
+                <ul class="mt-4 grid gap-x-6 gap-y-1.5 text-sm sm:grid-cols-2">
+                    @foreach (var e in list)
+                    {
+                        <li class="flex items-center gap-2 @(State.IsDone(e, week) ? "text-muted line-through" : "")">
+                            <span class="h-1.5 w-1.5 shrink-0 rounded-full @(State.IsDone(e, week) ? "bg-good" : "bg-line")"></span>
+                            @e.Name
+                            <span class="text-muted">@(e.IsConditioning ? "" : $"{e.Sets}×{e.Reps}")</span>
+                        </li>
+                    }
+                </ul>
+            </div>
+        }
+        else
+        {
+            <div class="card">
+                <p class="text-sm font-semibold uppercase tracking-wider text-muted">Today's rhythm</p>
+                <h2 id="today-h" class="mt-2 text-3xl">Recovery day</h2>
+                <p class="mt-1 text-sm text-muted">Recovery supports adaptation and consistent training. No workout is scheduled for today.</p>
+                <a href="workouts" class="btn btn-ghost mt-4">View week calendar</a>
+            </div>
+        }
+    </section>
+
+    <section class="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-5" aria-label="Training and nutrition summary">
+        <div class="card !p-4 md:!p-5">
+            <p class="text-xs font-semibold uppercase tracking-wide text-muted">Weight vs target</p>
+            <p class="stat-num mt-2 text-3xl">@(State.CurrentWeight?.ToString("0.#") ?? "–") <span class="text-base">kg</span></p>
+            <p class="mt-1 text-xs text-muted">Target @(State.Profile.TargetWeightKg?.ToString("0.#") ?? "not set") kg</p>
+        </div>
+        <div class="card !p-4 md:!p-5">
+            <div class="flex items-center justify-between gap-2">
+                <p class="text-xs font-semibold uppercase tracking-wide text-muted">Weekly adherence</p>
+                <span class="text-sm font-bold tabular-nums">@weeklyAdherence%</span>
+            </div>
+            <div class="progress mt-3">
+                <div class="progress-fill" style="width:@weeklyAdherence%"></div>
+            </div>
+            <p class="mt-2 text-xs text-muted">@weeklySessions of @weeklyTarget sessions</p>
+        </div>
+        <div class="card !p-4 md:!p-5">
+            <p class="text-xs font-semibold uppercase tracking-wide text-muted">Active streak</p>
+            <p class="stat-num mt-2 text-3xl">@State.Streak <span class="text-base">days</span></p>
+            <p class="mt-1 text-xs text-muted">
+                @if (change is double c && Math.Abs(c) >= 0.05)
+                {
+                    @($"{(c > 0 ? "+" : "")}{c:0.#} kg since start")
+                }
+                else
+                {
+                    @("current weight")
+                }
+            </p>
+        </div>
+        <div class="card !p-4 md:!p-5">
+            <p class="text-xs font-semibold uppercase tracking-wide text-muted">Daily nutrition</p>
+            <p class="stat-num mt-2 text-3xl">@nutrition.TargetCalories <span class="text-base">kcal</span></p>
+            <p class="mt-1 text-xs text-muted">@nutrition.ProteinG g protein target</p>
+        </div>
+        <div class="card !p-4 md:!p-5">
+            <div class="flex items-center justify-between gap-2">
+                <p class="text-xs font-semibold uppercase tracking-wide text-muted">Hydration</p>
+                <Icon Name="droplet" Class="h-4 w-4 text-water" />
+            </div>
+            <p class="stat-num mt-2 text-3xl">@todayWater <span class="text-base">ml</span></p>
+            <div class="progress progress-thin mt-2">
+                <div class="progress-fill progress-water" style="width:@hydrationPercent%"></div>
+            </div>
+            <p class="mt-1 text-xs text-muted">@todayWater ml of @waterTarget ml target</p>
+        </div>
+    </section>
+
+    <section class="card mt-4" aria-labelledby="rhythm-h">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+                <h2 id="rhythm-h" class="text-xl">Weekly rhythm</h2>
+                <p class="mt-1 text-sm text-muted">A steady week beats a perfect one.</p>
+            </div>
+            <a href="workouts" class="text-sm font-semibold text-accent">View sessions</a>
+        </div>
+        @{
+            var monday = DateTime.Today.AddDays(-(((int)DateTime.Today.DayOfWeek + 6) % 7));
+            var dayLabels = State.DayNumbers.ToDictionary(number => number, State.DayLabel);
+            var completedDays = State.DayNumbers.Where(number => State.IsDayDone(number, week)).ToHashSet();
+        }
+        <div class="mt-4">
+            <WorkoutWeekCalendar Plan="plan" WeekStart="monday" SelectedDate="DateTime.Today"
+                                 DayLabels="dayLabels" CompletedDays="completedDays"
+                                 OnDaySelected="OpenWorkoutDateAsync" />
+        </div>
+    </section>
+
+    <section class="card mt-4" aria-labelledby="coach-tip-h">
+        <div class="flex flex-wrap items-start justify-between gap-4">
+            <div>
+                <p class="text-xs font-semibold uppercase tracking-wider text-accent">Coach brief</p>
+                <h2 id="coach-tip-h" class="mt-1 text-xl">One useful next step</h2>
+                <p class="mt-1 max-w-xl text-sm text-muted">Request a short tip using your goal and current training progress.</p>
+            </div>
+            <button type="button" class="btn btn-ghost" disabled="@_coachLoading" @onclick="GetCoachTipAsync">
+                @(_coachLoading ? "Thinking…" : _coachTip is null ? "Get coach tip" : "Refresh tip")
+            </button>
+        </div>
+        @if (_coachTip is not null)
+        {
+            <p class="mt-4 rounded-xl bg-sunken p-4 text-sm leading-6" aria-live="polite">@_coachTip</p>
+            <p class="mt-2 text-xs text-muted">@_coachEngine</p>
+        }
+        @if (_coachError is not null)
+        {
+            <p class="mt-3 text-sm text-warn" role="status">@_coachError</p>
+        }
+    </section>
+
+    <div class="mt-8 flex flex-wrap gap-3">
+        <a href="progress" class="btn btn-ghost">Log weight</a>
+        <a href="nutrition" class="btn btn-ghost">See nutrition plan</a>
+        <a href="plan" class="btn btn-ghost">Create a new plan</a>
+    </div>
+</StatusBanner>
+
+@code {
+    private string? _coachTip;
+    private string? _coachError;
+    private string? _coachEngine;
+    private bool _coachLoading;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        var saved = await PageMemory.LoadAsync<HomePageMemory>("home");
+        if (saved is null) return;
+        _coachTip = saved.CoachTip;
+        _coachEngine = saved.CoachEngine;
+        StateHasChanged();
+    }
+
+    private Task PersistCoachTipAsync() =>
+        PageMemory.SaveAsync("home", new HomePageMemory(_coachTip, _coachEngine));
+
+    private async Task GetCoachTipAsync()
+    {
+        _coachError = null;
+        _coachTip = null;
+        if (!Ai.IsConfigured)
+        {
+            _coachTip = BuildFallbackTip();
+            _coachEngine = "Smart Rule Engine · AI Offline";
+            await PersistCoachTipAsync();
+            return;
+        }
+
+        _coachLoading = true;
+        var text = new System.Text.StringBuilder();
+        try
+        {
+            var profile = State.Profile!;
+            var prompt = $"Goal: {profile.Goal}. Current week: {State.CurrentWeek} of {State.Plan!.DurationWeeks}. " +
+                $"Sessions completed this week: {State.SessionsDoneInWeek(State.CurrentWeek)} of {State.DayNumbers.Count}. " +
+                $"Workout streak: {State.Streak} days. Keep this to one concise, practical coaching tip. Do not diagnose or prescribe treatment.";
+            await Ai.StreamChatAsync(
+                [new AiChatMessage("system", "Give safe, concise fitness coaching. Do not give medical advice."),
+                 new AiChatMessage("user", prompt)],
+                chunk =>
+                {
+                    text.Append(chunk);
+                    _coachTip = text.ToString();
+                    return InvokeAsync(StateHasChanged);
+                },
+                CancellationToken.None);
+            _coachTip = text.ToString();
+            _coachEngine = $"AI · {State.Plan.Name}";
+        }
+        catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException or TaskCanceledException)
+        {
+            _coachError = "AI couldn't respond right now; here's a deterministic tip instead.";
+            _coachTip = BuildFallbackTip();
+            _coachEngine = "Smart Rule Engine · AI Offline";
+        }
+        finally
+        {
+            _coachLoading = false;
+            await PersistCoachTipAsync();
+        }
+    }
+
+    private string BuildFallbackTip()
+    {
+        var completed = State.SessionsDoneInWeek(State.CurrentWeek);
+        var target = State.DayNumbers.Count;
+        if (completed < target)
+            return $"Choose a time for your next {State.Profile!.Goal.ToLowerInvariant()} session and keep the first set controlled. You have completed {completed} of {target} sessions this week.";
+        return "You have completed this week's planned sessions. Keep recovery consistent and log your next weigh-in under similar conditions.";
+    }
+
+    private static int? TodayDay(WorkoutPlan plan)
+    {
+        var idx = Array.IndexOf(WorkoutGeneratorService.Schedule(plan.DaysPerWeek), DateTime.Now.DayOfWeek);
+        return idx >= 0 ? idx + 1 : null;
+    }
+
+    private Task OpenWorkoutDateAsync(DateTime date)
+    {
+        Navigation.NavigateTo($"workouts?date={date:yyyy-MM-dd}");
+        return Task.CompletedTask;
+    }
+}
