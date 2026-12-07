@@ -9,6 +9,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.App.Internal.Assets" Version="10.0.15" />
     <PackageReference Include="Supabase" Version="8.13.0" />
     <PackageReference Include="Supabase.Extensions.DependencyInjection" Version="8.13.0" />
   </ItemGroup>
