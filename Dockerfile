@@ -13,10 +13,10 @@ RUN dotnet restore LevelUp.csproj
 COPY . ./
 COPY --from=css-build /src/wwwroot/css/app.css ./wwwroot/css/app.css
 RUN dotnet publish LevelUp.csproj --configuration Release --output /app/publish --no-restore \
-    && framework_assets="$(find /root/.nuget/packages/microsoft.aspnetcore.app.internal.assets -type f -path '*/_framework/blazor.web.js' -print -quit)" \
-    && test -n "$framework_assets" \
+    && framework_assets="$(dotnet msbuild LevelUp.csproj -getProperty:BlazorFrameworkStaticWebAssetRoot)" \
+    && test -s "$framework_assets/blazor.web.js" \
     && mkdir -p /app/publish/wwwroot/_framework \
-    && cp -a "$(dirname "$framework_assets")/." /app/publish/wwwroot/_framework/ \
+    && cp -a "$framework_assets/." /app/publish/wwwroot/_framework/ \
     && test -s /app/publish/wwwroot/_framework/blazor.web.js
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0.15 AS final
