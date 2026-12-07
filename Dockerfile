@@ -6,17 +6,19 @@ COPY input.css ./
 COPY Components ./Components
 RUN mkdir -p wwwroot/css && npm run css:build
 
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+FROM mcr.microsoft.com/dotnet/sdk:10.0.404 AS build
 WORKDIR /src
 COPY LevelUp.csproj ./
 RUN dotnet restore LevelUp.csproj
 COPY . ./
 COPY --from=css-build /src/wwwroot/css/app.css ./wwwroot/css/app.css
-RUN dotnet publish LevelUp.csproj --configuration Release --output /app/publish --no-restore
+RUN dotnet publish LevelUp.csproj --configuration Release --output /app/publish --no-restore \
+    && test -s /app/publish/wwwroot/_framework/blazor.web.js
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS final
+FROM mcr.microsoft.com/dotnet/aspnet:10.0.15 AS final
 WORKDIR /app
 COPY --from=build /app/publish .
+RUN test -s /app/wwwroot/_framework/blazor.web.js
 ENV ASPNETCORE_HTTP_PORTS=10000
 EXPOSE 10000
 ENTRYPOINT ["dotnet", "LevelUp.dll"]
